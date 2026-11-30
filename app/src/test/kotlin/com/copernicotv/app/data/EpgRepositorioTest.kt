@@ -10,6 +10,7 @@ import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.core.epg.EstadoAsociacion
 import com.copernicotv.core.epg.LimitesRetencion
+import com.copernicotv.core.epg.OrigenAsociacion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -253,6 +254,54 @@ class EpgRepositorioTest {
             assertEquals(otroCanal, editada?.canalId)
             val revocada = asociaciones.revocar(propuesta.id)
             assertEquals(EstadoAsociacion.REVOCADA, revocada?.estado)
+        }
+
+    @Test
+    fun `la propuesta se ofrece para resolver y la reimportacion conserva la confirmacion manual`() =
+        runBlocking {
+            val fuenteGuiaId = sembrarFuenteGuia()
+            sembrarCanal(tvgId = "c1")
+            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Uno")))
+
+            val guia = GuiaRepositorio(db)
+            val pendiente = guia.asociacionesParaResolver(fuenteGuiaId).single()
+            assertEquals("c1", pendiente.channelIdTexto)
+            assertEquals(EstadoAsociacion.PROPUESTA.valor, pendiente.estado)
+
+            val asociaciones = AsociacionRepositorio(db)
+            asociaciones.reloj = { AHORA }
+            val propuesta = db.asociacionDao().porFuente(fuenteGuiaId).single()
+            asociaciones.confirmar(propuesta.id)
+            val otroCanal = sembrarCanal(tvgId = "c2", nombre = "Canal Dos")
+            asociaciones.editar(propuesta.id, otroCanal)
+
+            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Dos")))
+
+            val vista = asociaciones.porId(propuesta.id)
+            assertEquals(EstadoAsociacion.CONFIRMADA, vista?.estado)
+            assertEquals(OrigenAsociacion.MANUAL, vista?.origen)
+            assertEquals(otroCanal, vista?.canalId)
+            assertTrue(guia.asociacionesParaResolver(fuenteGuiaId).isEmpty())
+        }
+
+    @Test
+    fun `una asociacion revocada no se recrea en la siguiente importacion`() =
+        runBlocking {
+            val fuenteGuiaId = sembrarFuenteGuia()
+            sembrarCanal(tvgId = "c1")
+            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Uno")))
+
+            val asociaciones = AsociacionRepositorio(db)
+            asociaciones.reloj = { AHORA }
+            val propuesta = db.asociacionDao().porFuente(fuenteGuiaId).single()
+            asociaciones.revocar(propuesta.id)
+
+            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Dos")))
+
+            val filas = db.asociacionDao().porFuente(fuenteGuiaId)
+            assertEquals(1, filas.size)
+            assertEquals(EstadoAsociacion.REVOCADA.valor, filas.single().estado)
+            assertTrue(GuiaRepositorio(db).canalesConGuia(fuenteGuiaId, AHORA).isEmpty())
         }
 
     private suspend fun importar(

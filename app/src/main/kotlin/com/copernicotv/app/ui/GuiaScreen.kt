@@ -91,6 +91,15 @@ const val TAG_BUSCAR_CANAL_ASOCIACION = "buscar-canal-asociacion"
 /** Etiqueta de una Asociación pendiente. */
 const val TAG_ASOCIACION_PENDIENTE = "asociacion-pendiente"
 
+/** Etiqueta del botón Confirmar de una Asociación pendiente. */
+const val TAG_CONFIRMAR_ASOCIACION = "confirmar-asociacion"
+
+/** Etiqueta del botón Editar de una Asociación pendiente. */
+const val TAG_EDITAR_ASOCIACION_FILA = "editar-asociacion-fila"
+
+/** Etiqueta del botón Revocar de una Asociación pendiente. */
+const val TAG_REVOCAR_ASOCIACION = "revocar-asociacion"
+
 /** Etiqueta de una fila de Canal concreta. */
 fun tagCanalGuia(canalId: Long): String = "$TAG_CANAL_GUIA-$canalId"
 
@@ -111,6 +120,15 @@ fun tagProgramaGuia(programaId: Long): String = "$TAG_PROGRAMA_GUIA-$programaId"
 
 /** Etiqueta de una Asociación pendiente concreta. */
 fun tagAsociacionPendiente(id: Long): String = "$TAG_ASOCIACION_PENDIENTE-$id"
+
+/** Etiqueta del botón Confirmar de una Asociación concreta. */
+fun tagConfirmarAsociacion(id: Long): String = "$TAG_CONFIRMAR_ASOCIACION-$id"
+
+/** Etiqueta del botón Editar de una Asociación concreta. */
+fun tagEditarAsociacionFila(id: Long): String = "$TAG_EDITAR_ASOCIACION_FILA-$id"
+
+/** Etiqueta del botón Revocar de una Asociación concreta. */
+fun tagRevocarAsociacion(id: Long): String = "$TAG_REVOCAR_ASOCIACION-$id"
 
 /**
  * Pantalla de Guía (E5-T5).
@@ -513,9 +531,18 @@ private fun FilaPendiente(
         Text(text = stringResource(R.string.guia_channel_id, asociacion.channelIdTexto))
         Text(text = stringResource(R.string.guia_estado, asociacion.estado.valor))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onConfirmar) { Text(stringResource(R.string.guia_confirmar)) }
-            TextButton(onClick = onEditar) { Text(stringResource(R.string.guia_editar)) }
-            TextButton(onClick = onRevocar) { Text(stringResource(R.string.guia_revocar)) }
+            TextButton(
+                onClick = onConfirmar,
+                modifier = Modifier.testTag(tagConfirmarAsociacion(asociacion.id)),
+            ) { Text(stringResource(R.string.guia_confirmar)) }
+            TextButton(
+                onClick = onEditar,
+                modifier = Modifier.testTag(tagEditarAsociacionFila(asociacion.id)),
+            ) { Text(stringResource(R.string.guia_editar)) }
+            TextButton(
+                onClick = onRevocar,
+                modifier = Modifier.testTag(tagRevocarAsociacion(asociacion.id)),
+            ) { Text(stringResource(R.string.guia_revocar)) }
         }
     }
 }

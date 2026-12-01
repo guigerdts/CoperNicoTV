@@ -153,8 +153,7 @@ class GuiaRepositorio
         /** Asociaciones que necesitan resolución manual (S27d/S27e). */
         suspend fun asociacionesParaResolver(fuenteGuiaId: Long? = null): List<CanalConGuia> =
             db.asociacionDao().conCanalYGuia(fuenteGuiaId).filter {
-                it.estado == EstadoAsociacion.SOSPECHOSA.valor ||
-                    it.estado == EstadoAsociacion.AUSENTE.valor
+                it.estado in ESTADOS_POR_RESOLVER
             }
 
         private suspend fun elegirAsociacion(
@@ -192,5 +191,13 @@ class GuiaRepositorio
 
         private companion object {
             const val TAMANO_PAGINA = 50
+
+            /** Estados que requieren una decisión del usuario (S27d/S27e). */
+            val ESTADOS_POR_RESOLVER =
+                setOf(
+                    EstadoAsociacion.PROPUESTA.valor,
+                    EstadoAsociacion.SOSPECHOSA.valor,
+                    EstadoAsociacion.AUSENTE.valor,
+                )
         }
     }

@@ -40,6 +40,18 @@ internal class EscaleraImagen(
     private var avisoImagenRecuperadaDesdeMs = 0L
 
     /**
+     * Niveles ejecutados por esta sesión (solo pruebas instrumentadas).
+     *
+     * La cancelación de una escalera se comprueba sobre la sesión que la
+     * posee: tras `liberar()` este contador no puede crecer. Un contador
+     * global del ViewModel no sirve porque la sesión nueva también ejecuta
+     * sus propios niveles al arrancar (E7-T10, S5).
+     */
+    @Volatile
+    internal var nivelesEjecutados: Int = 0
+        private set
+
+    /**
      * Sondeo de la escalera con la evidencia que Media3 reportó.
      *
      * Cuando la sesión no está reproduciendo (buffering, reintento de red,
@@ -97,6 +109,7 @@ internal class EscaleraImagen(
     /** Ejecuta un nivel de la escalera de imagen (S5: del menos invasivo al más costoso). */
     private fun ejecutarNivel(nivel: NivelImagen) {
         if (liberada()) return
+        nivelesEjecutados += 1
         when (nivel) {
             NivelImagen.RESTAURAR_SUPERFICIE -> {
                 // Un re-attach real exige evidencia fresca: el primer frame

@@ -57,8 +57,8 @@ data class GuiaUiState(
  *
  * La lista principal muestra actual/siguiente por Canal (S25); abrir un Canal
  * crea la vista temporal paginada de 24 h (S26); el detalle muestra título,
- * inicio, fin y descripción en hora local (S28). Las Asociaciones `sospechosa`
- * o `ausente` se ofrecen para resolución manual (S27d/S27e).
+ * inicio, fin y descripción en hora local (S28). Las Asociaciones `propuesta`,
+ * `sospechosa` o `ausente` se ofrecen para resolución manual (S27d/S27e).
  */
 @HiltViewModel
 class GuiaViewModel
@@ -176,10 +176,7 @@ class GuiaViewModel
                         }
                     val pendientes =
                         if (seleccionada != null) {
-                            asociaciones.listar(seleccionada).filter {
-                                it.estado == EstadoAsociacion.SOSPECHOSA ||
-                                    it.estado == EstadoAsociacion.AUSENTE
-                            }
+                            asociaciones.listar(seleccionada).filter { it.estado in ESTADOS_POR_RESOLVER }
                         } else {
                             emptyList()
                         }
@@ -233,5 +230,18 @@ class GuiaViewModel
             const val RETARDO_BUSQUEDA_MS = 250L
             const val ERROR_CARGA = "guia_carga_fallida"
             const val ERROR_ASOCIACION = "guia_asociacion_fallida"
+
+            /**
+             * Estados que la pantalla ofrece para resolver (S27d/S27e).
+             *
+             * `PROPUESTA` nace de la heurística por `tvg-id`; sin incluirla, una
+             * guía publicada correctamente queda invisible para el usuario.
+             */
+            val ESTADOS_POR_RESOLVER =
+                setOf(
+                    EstadoAsociacion.PROPUESTA,
+                    EstadoAsociacion.SOSPECHOSA,
+                    EstadoAsociacion.AUSENTE,
+                )
         }
     }

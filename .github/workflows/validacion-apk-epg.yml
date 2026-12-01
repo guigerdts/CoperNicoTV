@@ -7,6 +7,9 @@ name: Validación APK release EPG
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/epg-asociacion-propuesta-ui
 
 permissions:
   contents: read

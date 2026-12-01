@@ -60,6 +60,9 @@ y `:core:test`; instrumentadas en CI.
   global del ViewModel (evidencia en L5).
 - T10 · S9 · inline · Pruebas de regresión de la versión instalada: sale de
   `BuildConfig` y la versión disponible no la sustituye (evidencia en L5).
+- T11 · S9 · inline · Defecto preexistente de CI detectado en la corrida manual:
+  `p1-android` compila `:app` sin los pasos de FFmpeg. Documentado en L6; no
+  corregido en esta rama.
 
 ## Log
 
@@ -218,3 +221,34 @@ P1 — versión instalada en Ajustes:
   `PerfilAppTest` (la versión instalada coincide con `BuildConfig`) y
   `AjustesViewModelTest > la version instalada mostrada no se sustituye por la
   disponible`.
+
+### L6 — CI repetida y defecto preexistente de `p1-android` (2026-12-01)
+
+Corrida por `push` (`46561756516`, HEAD `95fb5c9`): **todo en verde**.
+- `jvm-tests` 29m03s, `instrumented-mobile` 14m10s, `instrumented-tv` 6m11s,
+  `static-analysis` 1m21s, `apk` 3m06s. `p1-android` y `p1-performance` omitidos
+  por diseño (`if: github.event_name == 'workflow_dispatch'`).
+- Pasan los dos casos que estaban en rojo: `AdministracionGuiaRepositorioTest`
+  (retención con reloj fijo) y `ReproductorImagenTest` (cancelación medida por
+  sesión). Compilan y pasan también las pruebas nuevas de versión instalada.
+
+Corrida manual por `workflow_dispatch` (`46565705953`, mismo SHA `95fb5c9`):
+los cinco jobs de la puerta de integración volvieron a pasar (`jvm-tests`,
+`instrumented-mobile`, `instrumented-tv`, `static-analysis`, `apk`) y
+`p1-performance` también. Falló `p1-android`.
+
+`p1-android` — defecto preexistente, ajeno a esta rama:
+- `:app:buildCMakeDebug[arm64-v8a]` falla porque falta
+  `native/ffmpeg/install/arm64-v8a/lib/libavcodec.a`, requerido por
+  `libdecoder_software.so`.
+- El job no tiene los pasos «Cache de FFmpeg compilado» ni «Compilar subconjunto
+  FFmpeg (LGPL)» que sí tienen `apk`, `instrumented-mobile` e `instrumented-tv`.
+- El requisito nace con `c672ffe` («Fase B de E7-T12 — decoder software FFmpeg
+  integrado», 2026-11-17), posterior a la última corrida manual exitosa de ese
+  job (`a7a3738`, 2026-11-14). Ninguna corrida manual lo había ejercitado desde
+  entonces.
+- Esta rama no toca código nativo ni `build.gradle.kts`, así que el fallo no
+  depende de sus cambios.
+- Estado: no se corrige aquí. Queda como decisión pendiente (añadir los pasos de
+  FFmpeg al job o dejarlo documentado). Es un job de medición manual: no forma
+  parte de la puerta de PR/push.

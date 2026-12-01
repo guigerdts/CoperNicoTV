@@ -35,6 +35,8 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 /**
@@ -198,8 +200,14 @@ class GuiaUiTest {
             """.trimIndent()
     }
 
-    private fun texto(instante: Instant): String =
-        instante.toString().replace("-", "").replace(":", "").replace("T", "").replace("Z", " +0000")
+    /**
+     * XMLTV usa `yyyyMMddHHmmss +ZZZZ`, sin fracción de segundo.
+     *
+     * `Instant.toString()` incluye nanosegundos cuando el reloj los tiene; el
+     * parser descarta un programa con una fecha inválida, así que se formatea
+     * truncando a segundos en lugar de recortar la cadena ISO a mano.
+     */
+    private fun texto(instante: Instant): String = FORMATO_XMLTV.format(instante)
 
     private fun esperarTag(tag: String) {
         val fallo =
@@ -228,5 +236,8 @@ class GuiaUiTest {
 
     private companion object {
         const val TIEMPO_ESPERA = 15_000L
+
+        val FORMATO_XMLTV: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss Z").withZone(ZoneOffset.UTC)
     }
 }

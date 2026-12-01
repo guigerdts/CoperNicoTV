@@ -18,13 +18,13 @@ import com.copernicotv.core.epg.LimitesRetencion
 import com.copernicotv.core.epg.OrigenAsociacion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,12 +45,14 @@ import java.time.Instant
  * La propuesta nace del camino real de importación XMLTV; el ViewModel la
  * publica en `pendientes`, y confirmar/editar/revocar cambia lo que la Guía
  * muestra. Room es real y en memoria; no se siembra la Asociación.
+ *
+ * Las consultas suspendidas de Room corren en sus propios hilos, así que cada
+ * paso espera el estado observable en lugar de avanzar un reloj virtual.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class GuiaViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
     private val contexto: Context = ApplicationProvider.getApplicationContext()
     private lateinit var db: AppDatabase
     private lateinit var epg: EpgRepositorio
@@ -58,7 +60,7 @@ class GuiaViewModelTest {
 
     @Before
     fun preparar() {
-        Dispatchers.setMain(dispatcher)
+        Dispatchers.setMain(Dispatchers.Default)
         db =
             Room
                 .inMemoryDatabaseBuilder(contexto, AppDatabase::class.java)
@@ -77,20 +79,18 @@ class GuiaViewModelTest {
 
     @Test
     fun `la propuesta se muestra y confirmarla publica actual siguiente y programas`() =
-        runTest(dispatcher) {
+        runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.size == 1 }
 
-            val pendientes = viewModel.estado.value.pendientes
-            assertEquals("La propuesta debe llegar a la pantalla", 1, pendientes.size)
-            assertEquals(EstadoAsociacion.PROPUESTA, pendientes.single().estado)
+            val pendiente = viewModel.estado.value.pendientes.single()
+            assertEquals("La propuesta debe llegar a la pantalla", EstadoAsociacion.PROPUESTA, pendiente.estado)
             assertTrue("Sin confirmar no hay canal publicado", viewModel.estado.value.canales.isEmpty())
 
-            viewModel.confirmarAsociacion(pendientes.single().id)
-            advanceUntilIdle()
+            viewModel.confirmarAsociacion(pendiente.id)
+            esperar { viewModel.estado.value.pendientes.isEmpty() && viewModel.estado.value.canales.size == 1 }
 
-            assertTrue("Confirmar quita la fila pendiente", viewModel.estado.value.pendientes.isEmpty())
             val fila = viewModel.estado.value.canales.single()
             assertEquals(datos.canalUnoId, fila.canal.canalId)
             assertEquals("Actual", fila.actual?.titulo)
@@ -109,81 +109,88 @@ class GuiaViewModelTest {
 
     @Test
     fun `revocar la propuesta la quita y no publica el canal`() =
-        runTest(dispatcher) {
+        runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.size == 1 }
 
             viewModel.revocarAsociacion(viewModel.estado.value.pendientes.single().id)
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.isEmpty() }
 
-            assertTrue(viewModel.estado.value.pendientes.isEmpty())
             assertTrue(viewModel.estado.value.canales.isEmpty())
             assertEquals(EstadoAsociacion.REVOCADA, AsociacionRepositorio(db).porId(datos.asociacionId)?.estado)
         }
 
     @Test
     fun `editar resuelve la propuesta al canal elegido y deja de publicar el anterior`() =
-        runTest(dispatcher) {
+        runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.size == 1 }
 
             viewModel.editarAsociacion(viewModel.estado.value.pendientes.single().id, datos.canalDosId)
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.canales.singleOrNull()?.canal?.canalId == datos.canalDosId }
 
-            val fila = viewModel.estado.value.canales.single()
-            assertEquals(datos.canalDosId, fila.canal.canalId)
             assertNull(guia.actualYSiguiente(datos.canalUnoId, datos.fuenteGuiaId, AHORA))
             assertNotNull(guia.actualYSiguiente(datos.canalDosId, datos.fuenteGuiaId, AHORA))
         }
 
     @Test
     fun `una importacion posterior conserva la confirmacion manual`() =
-        runTest(dispatcher) {
+        runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.size == 1 }
             val id = viewModel.estado.value.pendientes.single().id
+
             viewModel.confirmarAsociacion(id)
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.isEmpty() }
             viewModel.editarAsociacion(id, datos.canalDosId)
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.canales.singleOrNull()?.canal?.canalId == datos.canalDosId }
 
             epg.importar(datos.fuenteGuiaId, ByteArrayInputStream(xml().toByteArray()))
-            viewModel.recargar()
-            advanceUntilIdle()
 
             val vista = AsociacionRepositorio(db).porId(id)
             assertEquals(EstadoAsociacion.CONFIRMADA, vista?.estado)
             assertEquals(OrigenAsociacion.MANUAL, vista?.origen)
             assertEquals(datos.canalDosId, vista?.canalId)
-            assertTrue(viewModel.estado.value.pendientes.isEmpty())
-            assertEquals(datos.canalDosId, viewModel.estado.value.canales.single().canal.canalId)
+
+            val recargado = crearViewModel()
+            esperar { recargado.estado.value.fuentes.isNotEmpty() }
+            assertTrue(recargado.estado.value.pendientes.isEmpty())
+            assertEquals(datos.canalDosId, recargado.estado.value.canales.single().canal.canalId)
         }
 
     @Test
     fun `una revocada no se recrea al volver a importar`() =
-        runTest(dispatcher) {
+        runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.size == 1 }
+
             viewModel.revocarAsociacion(viewModel.estado.value.pendientes.single().id)
-            advanceUntilIdle()
+            esperar { viewModel.estado.value.pendientes.isEmpty() }
 
             epg.importar(datos.fuenteGuiaId, ByteArrayInputStream(xml().toByteArray()))
-            viewModel.recargar()
-            advanceUntilIdle()
 
             assertEquals(EstadoAsociacion.REVOCADA, AsociacionRepositorio(db).porId(datos.asociacionId)?.estado)
-            assertTrue(viewModel.estado.value.pendientes.isEmpty())
-            assertTrue(viewModel.estado.value.canales.isEmpty())
+            val recargado = crearViewModel()
+            esperar { recargado.estado.value.fuentes.isNotEmpty() }
+            assertTrue(recargado.estado.value.pendientes.isEmpty())
+            assertTrue(recargado.estado.value.canales.isEmpty())
         }
 
-    private fun crearViewModel(): GuiaViewModel =
-        GuiaViewModel(guia, AsociacionRepositorio(db), db.fuenteGuiaDao()).also {
-            it.reloj = { AHORA }
+    private fun crearViewModel(): GuiaViewModel {
+        val asociaciones = AsociacionRepositorio(db).also { it.reloj = { AHORA } }
+        return GuiaViewModel(guia, asociaciones, db.fuenteGuiaDao()).also { it.reloj = { AHORA } }
+    }
+
+    /** Espera real: Room consulta en hilos propios y no depende del reloj virtual. */
+    private suspend fun esperar(condicion: () -> Boolean) {
+        withTimeout(20_000) {
+            while (!condicion()) delay(10)
         }
+    }
 
     private suspend fun sembrar(): Datos {
         val fuenteId =

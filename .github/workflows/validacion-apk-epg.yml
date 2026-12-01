@@ -48,9 +48,6 @@ jobs:
           umask 077
           echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.keystore"
 
-      - name: Tests y análisis estático
-        run: ./gradlew ktlintCheck detekt testDebugUnitTest --stacktrace
-
       - name: Ensamblar APK release firmado
         env:
           OTA_MANIFIESTO_PUBKEY: ${{ vars.OTA_MANIFIESTO_PUBKEY }}

@@ -51,8 +51,15 @@ y `:core:test`; instrumentadas en CI.
 - T6 · S3/S4/S8 · inline · `GuiaUiTest`: confirmar y revocar por clic real;
   eliminar la confirmación por repositorio del sembrado.
 - T7 · S9 · inline · Ejecutar tests, ktlint, detekt, build, push de la rama y CI.
-- T8 · S4/S8 · inline · Instalar el APK del CI con `adb install -r`, validar
-  propuesta→confirmación→actual/siguiente y persistencia tras reinicio.
+- T8 · S4/S8 · inline · Instalar el APK del CI con `adb install -r` y validar
+  propuesta→confirmación→actual/siguiente y persistencia tras `force-stop` en el
+  Galaxy A35 (evidencia en L4). Pendiente: persistencia tras reinicio completo,
+  no ejecutado porque el agente corre en el propio teléfono.
+- T9 · S9 · inline · Corregir los dos fallos de CI: retención EPG dependiente del
+  reloj en la prueba y cancelación de la escalera de imagen medida con un contador
+  global del ViewModel (evidencia en L5).
+- T10 · S9 · inline · Pruebas de regresión de la versión instalada: sale de
+  `BuildConfig` y la versión disponible no la sustituye (evidencia en L5).
 
 ## Log
 
@@ -125,3 +132,89 @@ resultados y limitaciones. No declarar PASS sin comprobación.
   el build y las instrumentadas se ejecutan en CI.
 - Pendiente: CI en verde, APK del CI e instalación con `adb install -r`, y
   validación física de propuesta→confirmación→actual/siguiente y persistencia.
+
+### L4 — Validación física en Galaxy A35 (2026-12-01)
+
+Campaña ejecutada sobre la instalación existente de beta.4, sin desinstalar, sin
+`pm clear` y sin borrar datos.
+
+Identidad del APK de validación:
+- CI `46549357538` («Validación APK release EPG») → `success`; artifact descargado.
+- Ruta: `/tmp/opencode/apk-validacion-epg/app-release.apk` (14 622 768 bytes).
+- SHA-256: `37692ae2468f19e1bdff2fd27318a0f19880ce34c478cda4249cd1ef33a78907`.
+- Certificado v2: `5b4c21599c5724be6b56c0777990b25231ebe70ff1dff6e2932fb1dc3621f0f7`
+  (idéntico a beta.4).
+- `package = com.copernicotv.app`, `versionCode = 5`, `versionName = 1.0.0-beta.5`.
+
+Conservación de datos tras `adb install -r` (`Success`):
+- `firstInstallTime = 2026-11-23 05:43:49` sin cambios.
+- `ceDataInode = 4330435` y `deDataInode = 4324232` sin cambios.
+- Solo cambian `lastUpdateTime` y `versionCode` (4 → 5).
+- Persisten la lista `zonacero`, el historial («Reacher S03E02») y las guías
+  `fixture-local`, `fixture-canario` y `zonacero`.
+
+Flujo EPG con fixtures locales (servidor en el puerto 8898 del host, con
+`adb reverse tcp:8899 tcp:8898` para no editar la URL guardada):
+- `fixture-canario` lista «Asociaciones por resolver» con **Canario Uno**
+  (`canario-1`) y **Canario Dos** (`canario-2`) en `Estado: propuesta`, cada uno
+  con Confirmar, Editar y Revocar.
+- Actualización real de la guía: `Estado: exitosa`, última actualización
+  30 nov 2026 8:35 p.m.
+- Confirmar **Canario Uno** desde la UI: sale de pendientes y muestra
+  `Ahora: ACTUAL-CANARIO-1`, `Progreso: 60%` (luego 62%) y
+  `Siguiente: SIGUIENTE-CANARIO-1`. **Canario Dos** sigue en `propuesta`.
+- Vista del canal: `ACTUAL-CANARIO-1` 7:27–9:27 p.m. «En curso» y
+  `SIGUIENTE-CANARIO-1` 9:27–11:27 p.m.; 2 programas.
+- Persistencia tras `am force-stop` y relanzar: la asociación confirmada y la
+  `propuesta` de Canario Dos se conservan.
+
+Capturas: `/tmp/opencode/pantalla-app1..5.png`, `pantalla-persist.png`,
+`pantalla-guia.png`, `pantalla-ajustes1.png`. No se commitean.
+
+Pendiente y no ejecutado: persistencia tras reinicio completo del dispositivo
+(`adb reboot`), porque el agente corre en el mismo teléfono y el reinicio
+interrumpiría la sesión. No se declara PASS de ese punto.
+
+### L5 — Defectos de CI: causa raíz y correcciones (2026-12-01)
+
+CI `46549357566` (head `9f523c9`): `static-analysis`, `apk` e `instrumented-tv`
+en verde; `jvm-tests` e `instrumented-mobile` en rojo.
+
+P3.1 — `AdministracionGuiaRepositorioTest > importa xmltv comprimido…`:
+- No era una carrera entre lectura e inserción. `EpgRepositorio.aplicarRetencion`
+  borra los programas fuera de `[ahora - 1 día, ahora + 7 días]`
+  (`LimitesRetencion.VENTANA_PASADO_DIAS = 1`, `VENTANA_FUTURO_DIAS = 7`) antes de
+  `publicar`. El XMLTV de la prueba está fijo en `2026-11-25T12:00Z`; al correr la
+  suite el 2026-12-01 el programa quedó fuera de la ventana, el parser siguió
+  informando `programas = 1` y la consulta posterior devolvió 0.
+- Es una dependencia del reloj, no un defecto de producción ni un flake de
+  concurrencia.
+- Corrección: `repositorio(reloj: () -> Instant = Instant::now)` inyecta el reloj
+  en `EpgRepositorio` y el caso usa `AHORA_XMLTV = 2026-11-25T12:30:00Z`. Sin
+  sleeps ni reintentos; el resto de los casos conserva `Instant::now`.
+
+P3.2 — `ReproductorImagenTest > elZapeoCancelaLaRecuperacionDeImagen`:
+- La prueba medía `ReproductorViewModel.solicitudSuperficie`, un contador
+  compartido por todas las sesiones que solo crece en
+  `AccionesImagen.restaurarSuperficie()` (nivel `RESTAURAR_SUPERFICIE`). Tras el
+  zapeo, la sesión nueva ejecuta su propio nivel de superficie al recrearse la
+  vista y ese incremento se atribuía a la escalera cancelada. La aserción no
+  distinguía la sesión A de la B.
+- Corrección sin relajar la intención: `EscaleraImagen` cuenta los niveles
+  ejecutados por sesión (`nivelesEjecutados`, incrementado en `ejecutarNivel`
+  tras comprobar `liberada()`); la prueba captura ese contador en la sesión
+  anterior tras `liberar()` y exige que no crezca. Se elimina la medición del
+  contador global.
+
+P1 — versión instalada en Ajustes:
+- Falso positivo: `AjustesUiState.versionInstalada` se inicializa desde
+  `VersionInstalada` (Hilt) → `PerfilApp.versionInstalada()` →
+  `BuildConfig.VERSION_NAME`/`VERSION_CODE`. No hay versión persistida en
+  DataStore ni en `PreferenciasOta` (solo `canal` y `ultimaComprobacionMs`).
+- El «beta.3» visto provenía de un dump viejo (`/sdcard/ui3.xml`, 2026-11-23
+  12:11) que `uiautomator dump` no reemplazó al fallar; el dex del APK instalado
+  contiene una sola aparición de `1.0.0-beta.5` y ninguna de `beta.3`.
+- Sin cambios en OTA ni en la firma. Pruebas de regresión añadidas:
+  `PerfilAppTest` (la versión instalada coincide con `BuildConfig`) y
+  `AjustesViewModelTest > la version instalada mostrada no se sustituye por la
+  disponible`.

@@ -85,6 +85,35 @@ class AjustesViewModelTest {
         }
 
     @Test
+    fun `la version instalada mostrada no se sustituye por la disponible`() =
+        runTest(dispatcher) {
+            val viewModel =
+                viewModel(
+                    pasada =
+                        PasadaFalsa(
+                            ResultadoOta.Descargada(
+                                manifiesto(versionCode = 6),
+                                File(directorioTemporal(), "ota-6.apk"),
+                            ),
+                        ),
+                    version = VersionInstalada(5, "1.0.0-beta.5"),
+                )
+
+            assertEquals("1.0.0-beta.5", viewModel.estado.value.versionInstalada)
+
+            viewModel.buscar()
+            advanceUntilIdle()
+
+            val estado = viewModel.estado.value
+            assertEquals(
+                "La versión disponible pisó la versión instalada",
+                "1.0.0-beta.5",
+                estado.versionInstalada,
+            )
+            assertEquals(6L, estado.disponible?.versionCode)
+        }
+
+    @Test
     fun `sin novedad avisa que ya esta al dia y descarta la oferta`() =
         runTest(dispatcher) {
             val viewModel = viewModel(pasada = PasadaFalsa(ResultadoOta.SinNovedad(ultimaComprobacionMs = 5_000L)))

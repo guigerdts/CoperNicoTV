@@ -142,7 +142,6 @@ class ReproductorImagenTest {
         esperarSesionVm("solicitud de re-attach en el canal A") {
             viewModel.solicitudSuperficie.value > 0
         }
-        val contadorAlZapear = viewModel.solicitudSuperficie.value
 
         viewModel.zapearSiguiente()
         // La sesión vieja sigue en REPRODUCIENDO hasta que la corrutina de
@@ -160,11 +159,18 @@ class ReproductorImagenTest {
             viewModel.sesionActual(),
         )
         assertTrue("El zapeo no liberó la sesión anterior", anterior.estaLiberada())
+        // `solicitudSuperficie` es un contador del ViewModel compartido por
+        // todas las sesiones: la sesión nueva puede ejecutar su propio nivel
+        // de superficie al arrancar (la superficie se recrea con el zapeo) y
+        // ese incremento no distingue a la escalera cancelada. La cancelación
+        // se comprueba sobre la sesión anterior: una vez liberada, su escalera
+        // no puede ejecutar ningún nivel más (E7-T10, S5).
+        val nivelesAlLiberar = anterior.escaleraImagen.nivelesEjecutados
         Thread.sleep(3_000)
         assertEquals(
             "La escalera cancelada siguió ejecutando niveles",
-            contadorAlZapear,
-            viewModel.solicitudSuperficie.value,
+            nivelesAlLiberar,
+            anterior.escaleraImagen.nivelesEjecutados,
         )
     }
 

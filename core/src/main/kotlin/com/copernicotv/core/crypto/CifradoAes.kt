@@ -124,6 +124,28 @@ object CifradoAes {
         }
     }
 
+    /**
+     * Descifra probando varios [aads] en orden y devuelve el primer éxito.
+     *
+     * Necesario cuando un BLOB se selló con el AAD de la columna de origen y
+     * se materializó en otra tabla. No registra contenido ni AAD alguno: un
+     * fallo de autenticación no se distingue de un ciphertext alterado.
+     */
+    fun descifrarSobreConAads(
+        claveRaiz: SecretKey,
+        claveDatos: SecretKey?,
+        aads: List<String>,
+        sobre: ByteArray,
+    ): ResultadoDescifrado {
+        var ultimo: ResultadoDescifrado = ResultadoDescifrado.Fallo(MotivoCifrado.FORMATO_INVALIDO)
+        for (aad in aads) {
+            val intento = descifrarSobre(claveRaiz, claveDatos, aad, sobre)
+            if (intento is ResultadoDescifrado.Ok) return intento
+            ultimo = intento
+        }
+        return ultimo
+    }
+
     /** Escritura del sobre con el byte de [version] indicado. */
     private fun cifrarCon(
         clave: SecretKey,

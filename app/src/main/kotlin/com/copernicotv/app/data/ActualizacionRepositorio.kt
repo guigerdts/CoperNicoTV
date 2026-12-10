@@ -15,6 +15,7 @@ import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.GrupoEntity
 import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.app.data.db.entities.ObservacionPendienteImportacionEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.ResultadoDescifrado
 import com.copernicotv.core.identity.ClaveCanal
@@ -460,10 +461,10 @@ class ActualizacionRepositorio
                 indice.selloHmac() as? SelloIndiceHmac.Disponible
                     ?: return Lectura.Fallo(ERROR_INDICE_HMAC_NO_OPERATIVO)
             val descifrado =
-                CifradoAes.descifrarSobre(
+                CifradoAes.descifrarSobreConAads(
                     claves.claveAes,
                     clavesDatos.clave(),
-                    CifradoAes.aad("Lista", "ubicacion_cifrada"),
+                    AadsDatos.LECTURA_UBICACION_LISTA,
                     lista.ubicacionCifrada,
                 )
             val ubicacion =

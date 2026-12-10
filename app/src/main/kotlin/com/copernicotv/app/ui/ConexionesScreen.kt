@@ -115,6 +115,9 @@ const val TAG_CAMPO_URL_LISTA = "conexion-campo-url-lista"
 /** Campo URL de guía de ambos formularios. */
 const val TAG_CAMPO_GUIA = "conexion-campo-guia"
 
+/** Acción explícita de quitar la guía EPG de una conexión. */
+const val TAG_QUITAR_GUIA = "conexion-quitar-guia"
+
 /** Interruptor de actualización automática. */
 const val TAG_CAMPO_AUTOMATICA = "conexion-campo-automatica"
 
@@ -582,6 +585,7 @@ private fun CamposM3U(
     var nombre by remember { mutableStateOf(detalle?.nombre.orEmpty()) }
     var urlLista by remember { mutableStateOf("") }
     var urlGuia by remember { mutableStateOf("") }
+    var quitarGuia by remember { mutableStateOf(false) }
     var automatica by remember { mutableStateOf(detalle?.actualizacionAutomatica ?: true) }
     var intervalo by remember { mutableStateOf((detalle?.intervaloHoras ?: DatosConexionM3U.INTERVALO_POR_DEFECTO).toString()) }
     var activa by remember { mutableStateOf(detalle?.activa ?: true) }
@@ -613,6 +617,12 @@ private fun CamposM3U(
     )
     detalle?.urlGuiaRedactada?.let { redactada ->
         Text(text = stringResource(R.string.conexiones_guia_actual, redactada))
+        FilaInterruptor(
+            valor = quitarGuia,
+            onValor = { quitarGuia = it },
+            etiqueta = R.string.conexiones_quitar_guia,
+            tag = TAG_QUITAR_GUIA,
+        )
     }
     FilaInterruptor(
         valor = automatica,
@@ -640,6 +650,7 @@ private fun CamposM3U(
                     nombre = nombre,
                     urlLista = urlLista.takeIf { it.isNotBlank() },
                     urlGuia = urlGuia.takeIf { it.isNotBlank() },
+                    quitarGuia = quitarGuia,
                     actualizacionAutomatica = automatica,
                     intervaloHoras = intervalo.toLongOrNull() ?: DatosConexionM3U.INTERVALO_POR_DEFECTO,
                     activa = activa,

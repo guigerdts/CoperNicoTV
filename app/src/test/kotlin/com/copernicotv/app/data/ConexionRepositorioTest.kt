@@ -10,6 +10,9 @@ import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.core.conexion.FormatoSalidaXtream
 import com.copernicotv.core.conexion.ProtocoloConexion
 import com.copernicotv.core.conexion.TipoConexion
+import com.copernicotv.core.crypto.AadsDatos
+import com.copernicotv.core.crypto.CifradoAes
+import com.copernicotv.core.crypto.ResultadoDescifrado
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -66,10 +69,11 @@ class ConexionRepositorioTest {
             assertNotNull(conexion?.fuenteId)
             assertNotNull(conexion?.listaId)
 
-            val fuente = db.fuenteDao().porId(conexion!!.fuenteId!!)
+            val conexionActual = checkNotNull(conexion)
+            val fuente = db.fuenteDao().porId(checkNotNull(conexionActual.fuenteId))
             assertEquals("Casa", fuente?.nombre)
 
-            val lista = db.listaDao().porId(conexion.listaId!!)
+            val lista = db.listaDao().porId(checkNotNull(conexionActual.listaId))
             assertEquals("Casa", lista?.nombre)
             assertEquals("activa", lista?.estado)
             assertEquals("https", lista?.esquema)
@@ -94,10 +98,11 @@ class ConexionRepositorioTest {
 
             val detalle = repositorio().detalle(id)
             assertNotNull(detalle)
-            assertTrue(detalle!!.passwordPresente)
-            assertTrue(detalle.urlListaPresente)
-            assertEquals("https://panel.example.com:8080/…", detalle.urlListaRedactada)
-            assertFalse(detalle.urlListaRedactada!!.contains(CONTRASENA))
+            val detalleActual = checkNotNull(detalle)
+            assertTrue(detalleActual.passwordPresente)
+            assertTrue(detalleActual.urlListaPresente)
+            assertEquals("https://panel.example.com:8080/…", detalleActual.urlListaRedactada)
+            assertFalse(checkNotNull(detalleActual.urlListaRedactada).contains(CONTRASENA))
         }
     }
 
@@ -120,7 +125,8 @@ class ConexionRepositorioTest {
             assertEquals(antes?.listaId, despues?.listaId)
             assertEquals(1, db.fuenteDao().contar())
             assertEquals(1, db.listaDao().contar())
-            assertEquals("Casa nueva", db.fuenteDao().porId(despues!!.fuenteId!!)?.nombre)
+            val despuesActual = checkNotNull(despues)
+            assertEquals("Casa nueva", db.fuenteDao().porId(checkNotNull(despuesActual.fuenteId))?.nombre)
             assertEquals("otro.example.com", despues.servidor)
         }
     }
@@ -193,7 +199,7 @@ class ConexionRepositorioTest {
 
             assertEquals(ResultadoConexion.Actualizada, repositorio.desactivar(segunda.id))
 
-            assertFalse(db.conexionDao().porId(segunda.id)!!.activa)
+            assertFalse(checkNotNull(db.conexionDao().porId(segunda.id)).activa)
             val activas = db.listaDao().listar().filter { it.estado == "activa" }
             assertEquals(1, activas.size)
             assertTrue(activas.single().id != db.conexionDao().porId(segunda.id)?.listaId)
@@ -217,16 +223,110 @@ class ConexionRepositorioTest {
             assertEquals(TipoConexion.M3U, detalle?.tipo)
             assertEquals("https://lists.example.com/…", detalle?.urlListaRedactada)
             assertEquals("https://lists.example.com/…", detalle?.urlGuiaRedactada)
-            assertFalse(detalle?.urlListaRedactada!!.contains("secreto-123"))
+            assertFalse(checkNotNull(detalle?.urlListaRedactada).contains("secreto-123"))
             assertNotNull(db.fuenteGuiaDao().porConexion(creada.id))
             assertEquals("m3u", db.fuenteGuiaDao().porConexion(creada.id)?.origen)
             assertFalse(leerCrudo().contains("secreto-123"))
         }
     }
 
+    @Test
+    fun `editar M3U con campo de guia vacio conserva la fuente EPG`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val creada = repositorio.crearM3U(m3u("Lista", guia = GUIA)) as ResultadoConexion.Creada
+            val antes = checkNotNull(db.fuenteGuiaDao().porConexion(creada.id))
+            val urlAntes = descifrarGuia(checkNotNull(antes.urlCifrada))
+
+            val editada = repositorio.editarM3U(creada.id, m3u("Lista", guia = null))
+            assertEquals(ResultadoConexion.Actualizada, editada)
+
+            val despues = db.fuenteGuiaDao().porConexion(creada.id)
+            assertNotNull("La guía debe conservarse si el campo queda vacío", despues)
+            assertEquals(antes.id, despues?.id)
+            assertEquals(antes.conexionId, despues?.conexionId)
+            assertEquals(antes.origen, despues?.origen)
+            val despuesGuia = checkNotNull(despues)
+            assertEquals(urlAntes, descifrarGuia(checkNotNull(despuesGuia.urlCifrada)))
+        }
+    }
+
+    @Test
+    fun `la lista materializada desde M3U se lee con el aad con el que se selló`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val creada = repositorio.crearM3U(m3u("Lista")) as ResultadoConexion.Creada
+            val listaId = checkNotNull(db.conexionDao().porId(creada.id)?.listaId)
+            val lista = checkNotNull(db.listaDao().porId(listaId))
+
+            assertEquals(
+                URL_LISTA,
+                descifrarConAads(checkNotNull(lista.ubicacionCifrada), AadsDatos.LECTURA_UBICACION_LISTA),
+            )
+        }
+    }
+
+    @Test
+    fun `editar M3U con nueva guia modifica la url sin cambiar la fila`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val creada = repositorio.crearM3U(m3u("Lista", guia = GUIA)) as ResultadoConexion.Creada
+            val antes = checkNotNull(db.fuenteGuiaDao().porConexion(creada.id))
+
+            assertEquals(ResultadoConexion.Actualizada, repositorio.editarM3U(creada.id, m3u("Lista", guia = GUIA_NUEVA)))
+
+            val despues = checkNotNull(db.fuenteGuiaDao().porConexion(creada.id))
+            assertEquals(antes.id, despues.id)
+            assertEquals(antes.conexionId, despues.conexionId)
+            assertEquals(GUIA_NUEVA, descifrarGuia(checkNotNull(despues.urlCifrada)))
+        }
+    }
+
+    @Test
+    fun `quitar guia de forma explicita elimina solo esa fuente EPG`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val creada = repositorio.crearM3U(m3u("Lista", guia = GUIA)) as ResultadoConexion.Creada
+
+            assertEquals(
+                ResultadoConexion.Actualizada,
+                repositorio.editarM3U(creada.id, m3u("Lista", quitarGuia = true)),
+            )
+
+            assertEquals(0, db.fuenteGuiaDao().contar())
+            assertEquals(1, db.fuenteDao().contar())
+            assertEquals(1, db.listaDao().contar())
+            assertNotNull(db.conexionDao().porId(creada.id)?.listaId)
+        }
+    }
+
     private fun repositorio(): ConexionRepositorio {
         val indice = IndiceHmacRepositorio(db, claves)
         return ConexionRepositorio(db, claves, clavesDatos, indice)
+    }
+
+    private fun m3u(
+        nombre: String,
+        urlLista: String = URL_LISTA,
+        guia: String? = null,
+        quitarGuia: Boolean = false,
+    ): FormularioM3U =
+        FormularioM3U(
+            nombre = nombre,
+            urlLista = urlLista,
+            urlGuia = guia,
+            quitarGuia = quitarGuia,
+        )
+
+    /** La URL se selló con el AAD de la columna de origen (Conexion). */
+    private fun descifrarGuia(sobre: ByteArray): String = descifrarConAads(sobre, AadsDatos.LECTURA_URL_FUENTE_GUIA)
+
+    private fun descifrarConAads(
+        sobre: ByteArray,
+        aads: List<String>,
+    ): String {
+        val resultado = CifradoAes.descifrarSobreConAads(claves.claveAes, clavesDatos.clave(), aads, sobre)
+        return (resultado as ResultadoDescifrado.Ok).bytes.toString(Charsets.UTF_8)
     }
 
     private fun xtream(
@@ -271,5 +371,8 @@ class ConexionRepositorioTest {
     private companion object {
         const val NOMBRE_BD = "conexiones.db"
         const val CONTRASENA = "s3cr3t0-unica-9f"
+        const val URL_LISTA = "https://lists.example.com/playlist.m3u8"
+        const val GUIA = "https://lists.example.com/guia.xml"
+        const val GUIA_NUEVA = "https://lists.example.com/guia-nueva.xml"
     }
 }

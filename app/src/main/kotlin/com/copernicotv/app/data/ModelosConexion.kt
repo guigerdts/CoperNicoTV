@@ -79,10 +79,12 @@ data class FormularioM3U(
     val actualizacionAutomatica: Boolean = true,
     val intervaloHoras: Long = DatosConexionM3U.INTERVALO_POR_DEFECTO,
     val activa: Boolean = true,
+    /** Acción explícita de borrar la guía; un campo vacío nunca la borra. */
+    val quitarGuia: Boolean = false,
 ) {
     override fun toString(): String =
         "FormularioM3U(nombre=$nombre, urlLista=${urlLista?.let { "presente" } ?: "ausente"}, " +
-            "urlGuia=${urlGuia?.let { "presente" } ?: "ausente"}, " +
+            "urlGuia=${urlGuia?.let { "presente" } ?: "ausente"}, quitarGuia=$quitarGuia, " +
             "actualizacionAutomatica=$actualizacionAutomatica, intervaloHoras=$intervaloHoras, activa=$activa)"
 }
 

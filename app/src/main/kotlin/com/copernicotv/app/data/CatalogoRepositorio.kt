@@ -13,6 +13,7 @@ import com.copernicotv.app.data.db.entities.EstadoActualizacionEntity
 import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.GrupoEntity
 import com.copernicotv.app.data.db.entities.ListaEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.identity.AvanceEtapaImportacion
@@ -549,7 +550,7 @@ class CatalogoRepositorio
                             contadorCifrado.medir(CifradoAes.VERSION_DATOS) {
                                 CifradoAes.cifrarDatos(
                                     clavesDatos.clave(),
-                                    CifradoAes.aad("Lista", "ubicacion_cifrada"),
+                                    AadsDatos.LISTA_UBICACION,
                                     ubicacion.toByteArray(Charsets.UTF_8),
                                 )
                             },

@@ -12,6 +12,7 @@ import com.copernicotv.app.data.db.entities.FavoritoEntity
 import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.app.data.db.entities.OcultacionCanalEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.crypto.ResultadoDescifrado
@@ -107,7 +108,7 @@ class CatalogoCrudRepositorio
                                 ubicacionCifrada =
                                     CifradoAes.cifrarDatos(
                                         clavesDatos.clave(),
-                                        CifradoAes.aad("Lista", "ubicacion_cifrada"),
+                                        AadsDatos.LISTA_UBICACION,
                                         ubicacion.toByteArray(Charsets.UTF_8),
                                     ),
                                 ubicacionHmac =

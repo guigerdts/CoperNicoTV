@@ -9,6 +9,7 @@ import com.copernicotv.app.data.cache.ResultadoDescarga
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.data.db.dao.FuenteGuiaResumen
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.crypto.ResultadoDescifrado
@@ -379,17 +380,17 @@ class AdministracionGuiaRepositorio
         private fun cifrar(texto: String): ByteArray =
             CifradoAes.cifrarDatos(
                 clavesDatos.clave(),
-                CifradoAes.aad(TABLA, COLUMNA_URL),
+                AadsDatos.FUENTE_GUIA_URL,
                 texto.toByteArray(Charsets.UTF_8),
             )
 
         private fun descifrar(sobre: ByteArray?): String? {
             if (sobre == null) return null
             val resultado =
-                CifradoAes.descifrarSobre(
+                CifradoAes.descifrarSobreConAads(
                     claves.claveAes,
                     clavesDatos.clave(),
-                    CifradoAes.aad(TABLA, COLUMNA_URL),
+                    AadsDatos.LECTURA_URL_FUENTE_GUIA,
                     sobre,
                 )
             return (resultado as? ResultadoDescifrado.Ok)?.bytes?.toString(Charsets.UTF_8)

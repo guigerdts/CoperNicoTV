@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -141,7 +142,7 @@ class AdministracionGuiaRepositorioTest {
 
             val programas =
                 db.programaDao().enIntervalo(
-                    fila!!.generacionPublicadaId!!,
+                    requireNotNull(checkNotNull(fila).generacionPublicadaId),
                     "c1",
                     Instant.parse("2026-11-25T00:00:00Z"),
                     Instant.parse("2026-11-26T00:00:00Z"),
@@ -284,6 +285,46 @@ class AdministracionGuiaRepositorioTest {
             assertFalse(repositorio().observarTodas().first().single().puedeReintentar)
         }
     }
+
+    @Test
+    fun `editar una guia no invalida ni sobrescribe el indice de otra`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val primera = crearGuia(FormularioGuia(nombre = "Primera", url = URL_GUIA))
+            val segunda = crearGuia(FormularioGuia(nombre = "Segunda", url = "$URL_GUIA?segunda=1"))
+            val hmacPrimeraAntes = hmacGuia(primera)
+            val hmacSegundaAntes = hmacGuia(segunda)
+
+            val editada =
+                repositorio.editar(
+                    segunda,
+                    FormularioGuia(nombre = "Segunda editada", url = "$URL_GUIA?editada=1"),
+                )
+
+            assertTrue(editada is ResultadoGuia.Ok)
+            assertArrayEquals(hmacPrimeraAntes, hmacGuia(primera))
+            assertFalse(hmacSegundaAntes.contentEquals(hmacGuia(segunda)))
+            assertFalse(hmacPrimeraAntes.contentEquals(hmacGuia(segunda)))
+        }
+    }
+
+    @Test
+    fun `eliminar una guia afecta solo a su registro y a su indice`() {
+        runBlocking {
+            val repositorio = repositorio()
+            val primera = crearGuia(FormularioGuia(nombre = "Primera", url = URL_GUIA))
+            val segunda = crearGuia(FormularioGuia(nombre = "Segunda", url = "$URL_GUIA?segunda=1"))
+            val hmacPrimera = hmacGuia(primera)
+
+            assertTrue(repositorio.eliminar(segunda))
+            assertNull(db.fuenteGuiaDao().porId(segunda))
+            assertNotNull(db.fuenteGuiaDao().porId(primera))
+            assertEquals(1, db.fuenteGuiaDao().contar())
+            assertArrayEquals(hmacPrimera, hmacGuia(primera))
+        }
+    }
+
+    private suspend fun hmacGuia(id: Long): ByteArray = checkNotNull(checkNotNull(db.fuenteGuiaDao().porId(id)).urlHmac)
 
     private suspend fun crearGuia(formulario: FormularioGuia): Long = (repositorio().crear(formulario) as ResultadoGuia.Ok).id
 

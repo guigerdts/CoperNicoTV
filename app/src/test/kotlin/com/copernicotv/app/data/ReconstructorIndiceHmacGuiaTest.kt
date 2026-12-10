@@ -283,7 +283,7 @@ class ReconstructorIndiceHmacGuiaTest {
         db.reconstruccionHmacDao().loteListas(0, Long.MAX_VALUE, 10).first { it.id == id }.ubicacionHmac
 
     private suspend fun hmacGuia(id: Long): ByteArray =
-        db.reconstruccionHmacDao().loteFuentesGuia(0, Long.MAX_VALUE, 10).first { it.id == id }.urlHmac
+        checkNotNull(db.reconstruccionHmacDao().loteFuentesGuia(0, Long.MAX_VALUE, 10).first { it.id == id }.urlHmac)
 
     private companion object {
         const val URL_LISTA = "https://example.com/lista.m3u"

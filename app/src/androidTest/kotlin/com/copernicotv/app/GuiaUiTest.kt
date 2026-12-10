@@ -11,7 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToString
 import com.copernicotv.app.crypto.ClavesApp
-import com.copernicotv.app.data.AsociacionRepositorio
 import com.copernicotv.app.data.EpgRepositorio
 import com.copernicotv.app.data.IndiceHmacRepositorio
 import com.copernicotv.app.data.PreferenciasRetencion
@@ -21,11 +20,16 @@ import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.app.ui.TAG_DETALLE_GUIA
 import com.copernicotv.app.ui.TAG_GUIA
+import com.copernicotv.app.ui.TAG_SIN_GUIA
+import com.copernicotv.app.ui.tagAsociacionPendiente
 import com.copernicotv.app.ui.tagCanalGuia
+import com.copernicotv.app.ui.tagConfirmarAsociacion
 import com.copernicotv.app.ui.tagProgramaGuia
+import com.copernicotv.app.ui.tagRevocarAsociacion
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -36,11 +40,13 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 /**
- * E5-T5/S25, S26 y S28 en el emulador: la Guía muestra actual/siguiente por
- * Canal, abre la vista temporal paginada y presenta el detalle del Programa.
+ * S25, S26, S28 y S27d/S27e en el emulador: la propuesta creada por la
+ * importación real se confirma o se revoca desde la pantalla Guía, y solo
+ * después aparece el Canal con actual/siguiente y la vista temporal.
  *
- * La semilla recorre el camino real de importación y confirmación de la
- * Asociación; la UI no recibe datos simulados.
+ * La semilla recorre `EpgRepositorio.importar`, que es el camino de producción
+ * que crea la Asociación `propuesta`; no se escribe la Asociación por DAO ni se
+ * confirma por repositorio.
  */
 @HiltAndroidTest
 class GuiaUiTest {
@@ -66,21 +72,50 @@ class GuiaUiTest {
     }
 
     @Test
-    fun laGuiaMuestraActualSiguienteAbreLaVistaTemporalYElDetalle() {
+    fun laPropuestaSeConfirmaDesdeLaGuiaYPublicaActualSiguiente() {
         val datos = runBlocking { sembrar() }
 
-        esperarTag(TAG_GUIA)
-        composeRule.onNodeWithTag(TAG_GUIA).performScrollTo().performClick()
+        abrirGuia()
+        esperarTag(tagAsociacionPendiente(datos.asociacionId))
+        composeRule.onNodeWithTag(tagAsociacionPendiente(datos.asociacionId)).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Estado: propuesta").onFirst().assertIsDisplayed()
+
+        composeRule.onNodeWithTag(tagConfirmarAsociacion(datos.asociacionId)).performClick()
 
         esperarTag(tagCanalGuia(datos.canalId))
-        composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performScrollTo().performClick()
+        composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Ahora: Actual").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Siguiente: Siguiente").onFirst().assertIsDisplayed()
 
-        esperarTag(tagProgramaGuia(datos.programaId))
-        composeRule.onNodeWithTag(tagProgramaGuia(datos.programaId)).performClick()
+        composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performClick()
+        esperarTag(tagProgramaGuia(datos.programaActualId))
+        composeRule.onNodeWithTag(tagProgramaGuia(datos.programaActualId)).performClick()
 
         esperarTag(TAG_DETALLE_GUIA)
         composeRule.onNodeWithTag(TAG_DETALLE_GUIA).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Programa actual").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Actual").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun laPropuestaRevocadaSeQuitaYNoPublicaElCanal() {
+        val datos = runBlocking { sembrar() }
+
+        abrirGuia()
+        esperarTag(tagAsociacionPendiente(datos.asociacionId))
+        composeRule.onNodeWithTag(tagRevocarAsociacion(datos.asociacionId)).performClick()
+
+        composeRule.waitUntil(TIEMPO_ESPERA) {
+            composeRule.onAllNodesWithTag(tagAsociacionPendiente(datos.asociacionId)).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag(TAG_SIN_GUIA).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(tagCanalGuia(datos.canalId)).fetchSemanticsNodes().let {
+            assertEquals("Una revocada no publica el Canal", 0, it.size)
+        }
+    }
+
+    private fun abrirGuia() {
+        esperarTag(TAG_GUIA)
+        composeRule.onNodeWithTag(TAG_GUIA).performScrollTo().performClick()
     }
 
     private suspend fun sembrar(): DatosGuia {
@@ -91,27 +126,25 @@ class GuiaUiTest {
         val resumen =
             repositorio.importar(
                 fuenteGuiaId = fuenteGuiaId,
-                entrada =
-                    ByteArrayInputStream(
-                        xml(
-                            canalId = "c1",
-                            inicio = ahora.minusSeconds(600),
-                            fin = ahora.plusSeconds(1800),
-                            titulo = "Programa actual",
-                        ).toByteArray(),
-                    ),
+                entrada = ByteArrayInputStream(xml(ahora).toByteArray()),
             )
+        assertEquals("La importación procesa los dos programas", 2, resumen.programas)
         val generacionId = requireNotNull(resumen.generacionId)
         val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
-        AsociacionRepositorio(db).confirmar(asociacion.id)
-        val programa =
+        assertEquals("La importación crea la propuesta", "propuesta", asociacion.estado)
+        val programas =
             db.programaDao().enIntervalo(
                 generacionId = generacionId,
                 channelId = "c1",
                 desde = ahora.minusSeconds(3600),
-                hasta = ahora.plusSeconds(3600),
-            ).single()
-        return DatosGuia(canalId = canalId, programaId = programa.id)
+                hasta = ahora.plusSeconds(7200),
+            )
+        assertEquals("Los dos programas quedan publicados", 2, programas.size)
+        return DatosGuia(
+            canalId = canalId,
+            asociacionId = asociacion.id,
+            programaActualId = programas.single { it.titulo == "Actual" }.id,
+        )
     }
 
     private suspend fun sembrarCanal(ahora: Instant): Long {
@@ -149,21 +182,32 @@ class GuiaUiTest {
             ),
         )
 
-    private fun xml(
-        canalId: String,
-        inicio: Instant,
-        fin: Instant,
-        titulo: String,
-    ): String =
-        """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <tv>
-          <channel id="$canalId"><display-name>Canal Guía</display-name></channel>
-          <programme channel="$canalId" start="${FORMATO.format(inicio)}" stop="${FORMATO.format(fin)}">
-            <title>$titulo</title>
-          </programme>
-        </tv>
-        """.trimIndent()
+    private fun xml(ahora: Instant): String {
+        val actualInicio = ahora.minusSeconds(1800)
+        val actualFin = ahora.plusSeconds(1800)
+        val siguienteFin = ahora.plusSeconds(5400)
+        return """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <tv>
+              <channel id="c1"><display-name>Canal Guía</display-name></channel>
+              <programme channel="c1" start="${texto(actualInicio)}" stop="${texto(actualFin)}">
+                <title>Actual</title>
+              </programme>
+              <programme channel="c1" start="${texto(actualFin)}" stop="${texto(siguienteFin)}">
+                <title>Siguiente</title>
+              </programme>
+            </tv>
+            """.trimIndent()
+    }
+
+    /**
+     * XMLTV usa `yyyyMMddHHmmss +ZZZZ`, sin fracción de segundo.
+     *
+     * `Instant.toString()` incluye nanosegundos cuando el reloj los tiene; el
+     * parser descarta un programa con una fecha inválida, así que se formatea
+     * truncando a segundos en lugar de recortar la cadena ISO a mano.
+     */
+    private fun texto(instante: Instant): String = FORMATO_XMLTV.format(instante)
 
     private fun esperarTag(tag: String) {
         val fallo =
@@ -186,12 +230,14 @@ class GuiaUiTest {
 
     private data class DatosGuia(
         val canalId: Long,
-        val programaId: Long,
+        val asociacionId: Long,
+        val programaActualId: Long,
     )
 
     private companion object {
         const val TIEMPO_ESPERA = 15_000L
-        val FORMATO: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC)
+
+        val FORMATO_XMLTV: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss Z").withZone(ZoneOffset.UTC)
     }
 }

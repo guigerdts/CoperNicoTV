@@ -122,10 +122,16 @@ class AdministracionGuiaRepositorioTest {
     @Test
     fun `importa xmltv comprimido y persiste la guia enriquecida`() {
         runBlocking {
-            val id = (repositorio().crear(FormularioGuia(nombre = "Casa", url = URL_GUIA)) as ResultadoGuia.Ok).id
+            // La retención descarta programas fuera de [ahora - 1 día, ahora + 7
+            // días]. El XMLTV de la prueba está fijado en 2026-11-25, así que el
+            // reloj del repositorio se fija al mismo día: sin esto el programa
+            // sale de la ventana al correr la suite en fechas posteriores y la
+            // guía se publica vacía. No hay carrera: es dependencia del reloj.
+            val repo = repositorio(reloj = { AHORA_XMLTV })
+            val id = (repo.crear(FormularioGuia(nombre = "Casa", url = URL_GUIA)) as ResultadoGuia.Ok).id
             descargador.respuesta = { destino -> escribirComprimido(destino, XMLTV) }
 
-            val resultado = repositorio().actualizarAhora(id)
+            val resultado = repo.actualizarAhora(id)
             assertTrue(resultado is ResultadoActualizacionGuia.Exitosa)
             assertEquals(1, (resultado as ResultadoActualizacionGuia.Exitosa).programas)
 
@@ -322,14 +328,16 @@ class AdministracionGuiaRepositorioTest {
 
     private suspend fun crearGuia(formulario: FormularioGuia): Long = (repositorio().crear(formulario) as ResultadoGuia.Ok).id
 
-    private fun repositorio(): AdministracionGuiaRepositorio {
+    private fun repositorio(reloj: () -> Instant = Instant::now): AdministracionGuiaRepositorio {
         val indice = IndiceHmacRepositorio(db, claves)
+        val epg = EpgRepositorio(db, indice, PreferenciasRetencionFijas())
+        epg.reloj = reloj
         return AdministracionGuiaRepositorio(
             db = db,
             claves = claves,
             clavesDatos = clavesDatos,
             indice = indice,
-            epg = EpgRepositorio(db, indice, PreferenciasRetencionFijas()),
+            epg = epg,
             contexto = contexto,
             descargador = descargador,
             politica = politica,
@@ -391,6 +399,9 @@ class AdministracionGuiaRepositorioTest {
 
     private companion object {
         const val URL_GUIA = "https://guia.example.com/xmltv.xml"
+
+        /** Instante fijo dentro de la ventana de retención del XMLTV de la prueba. */
+        val AHORA_XMLTV: Instant = Instant.parse("2026-11-25T12:30:00Z")
 
         val XMLTV: String =
             """

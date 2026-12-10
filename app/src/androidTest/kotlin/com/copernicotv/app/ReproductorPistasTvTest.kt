@@ -96,6 +96,12 @@ class ReproductorPistasTvTest {
         composeRule.esperarTagAusente(TAG_REPRODUCTOR_PANEL_PISTAS)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_AUDIO)
         assertSame("Cambiar de audio recreó la sesión Media3", sesion, viewModel.sesionActual())
+        // `guardarPreferencias` persiste en `viewModelScope.launch`: la etiqueta
+        // de la UI puede adelantarse a DataStore, así que una lectura inmediata
+        // veía la preferencia anterior. Se espera la persistencia observable.
+        composeRule.esperarHasta {
+            runBlocking { preferencias.leer().audio } is PreferenciaPista.Pista
+        }
         val audioGuardado = runBlocking { preferencias.leer().audio } as PreferenciaPista.Pista
         val audioActivo = viewModel.estadoPistas.value.audio.first { it.activa }
         assertEquals(audioActivo.idioma, audioGuardado.idioma)
@@ -132,6 +138,11 @@ class ReproductorPistasTvTest {
 
         composeRule.esperarTexto(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Desactivados")
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SUBTITULOS)
+        // Misma carrera que en audio: la UI se actualiza antes de que termine
+        // la escritura en DataStore.
+        composeRule.esperarHasta {
+            runBlocking { preferencias.leer().subtitulos } == PreferenciaPista.Desactivada
+        }
         assertEquals(
             PreferenciaPista.Desactivada,
             runBlocking { preferencias.leer().subtitulos },

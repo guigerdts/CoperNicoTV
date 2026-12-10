@@ -156,11 +156,17 @@ class CatalogoUiTest {
             composeRule.onAllNodesWithText("Canal A").fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithTag(TAG_FILTRO_OCULTOS).performScrollTo().performClick()
-        // Paging conserva la emisión anterior mientras aplica «mostrar ocultos»:
-        // esperar el canal 0 no garantiza que ya sea el canal oculto. La insignia
-        // «Oculto» es la señal de que la nueva emisión llegó.
+        // Paging conserva la emisión anterior mientras aplica «mostrar ocultos».
+        // Además, `LazyColumn` conserva por clave el primer elemento visible: al
+        // insertarse el canal oculto en la posición 0 queda por encima del
+        // viewport y sin componer, así que leer la semántica sin desplazarse no
+        // lo ve nunca. Se vuelve a la cabecera en cada reintento y se comprueba
+        // la insignia «Oculto», que sólo existe en la emisión nueva.
         esperarHasta(descripcion = "el filtro Ocultos recibe la emisión nueva con la insignia Oculto") {
-            composeRule.onAllNodesWithText("Oculto").fetchSemanticsNodes().isNotEmpty()
+            runCatching {
+                composeRule.onNodeWithTag(TAG_RESULTADOS).performScrollToIndex(0)
+                composeRule.onAllNodesWithText("Oculto").fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
         composeRule.onNodeWithTag(PREFIJO_TAG_CANAL + 0).assertExists()
         composeRule.onNodeWithText("Oculto").assertExists()
@@ -591,7 +597,12 @@ class CatalogoUiTest {
         const val TEXTO_RECORTE = 60
 
         val NODO_SEMANTICO = Regex("""Node #\d+""")
-        val ETIQUETA_SEMANTICA = Regex("""TestTag = '([^']*)'""")
+
+        // `printToString` rotula las etiquetas como `Tag: '...'` (y la variante
+        // unmerged como `TestTag = '...'`). El patrón anterior sólo cubría la
+        // segunda forma, así que el informe afirmaba «(ninguna)» aunque hubiera
+        // etiquetas y ocultaba justo el dato que hacía falta para diagnosticar.
+        val ETIQUETA_SEMANTICA = Regex("""(?:TestTag|Tag): '([^']*)'""")
         val TEXTO_SEMANTICO = Regex("""Text = '([^']*)'""")
     }
 }

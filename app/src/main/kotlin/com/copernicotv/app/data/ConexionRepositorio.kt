@@ -17,7 +17,9 @@ import com.copernicotv.core.conexion.DatosConexionXtream
 import com.copernicotv.core.conexion.EstadoConexion
 import com.copernicotv.core.conexion.FormatoSalidaXtream
 import com.copernicotv.core.conexion.ProtocoloConexion
+import com.copernicotv.core.conexion.ResolucionGuia
 import com.copernicotv.core.conexion.TipoConexion
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.crypto.ResultadoDescifrado
@@ -167,7 +169,14 @@ class ConexionRepositorio
                 val errores = ConexionM3U.validar(datos)
                 if (errores.isNotEmpty()) return@withContext ResultadoConexion.Invalida(errores)
                 val lista = sellarUrl(urlLista, CampoUrl.LISTA_UBICACION, COLUMNA_URL_LISTA)
-                val guia = datos.urlGuia?.let { sellarUrl(it, CampoUrl.FUENTE_GUIA_URL, COLUMNA_URL_GUIA) }
+                val urlGuiaGuardada = descifrarTexto(actual.urlGuiaCifrada, COLUMNA_URL_GUIA)
+                val urlGuia =
+                    ResolucionGuia.urlEfectiva(
+                        nueva = datos.urlGuia,
+                        guardada = urlGuiaGuardada,
+                        quitar = formulario.quitarGuia,
+                    )
+                val guia = urlGuia?.let { sellarUrl(it, CampoUrl.FUENTE_GUIA_URL, COLUMNA_URL_GUIA) }
                 val perfil = perfilM3U(formulario, datos, lista, guia) ?: return@withContext errorSellado(lista, guia)
                 guardar(existente = actual, perfil = perfil)
             }
@@ -548,7 +557,7 @@ class ConexionRepositorio
         ): ByteArray =
             CifradoAes.cifrarDatos(
                 clavesDatos.clave(),
-                CifradoAes.aad(TABLA, columna),
+                AadsDatos.deConexion(columna),
                 texto.toByteArray(Charsets.UTF_8),
             )
 
@@ -561,14 +570,13 @@ class ConexionRepositorio
                 CifradoAes.descifrarSobre(
                     claves.claveAes,
                     clavesDatos.clave(),
-                    CifradoAes.aad(TABLA, columna),
+                    AadsDatos.deConexion(columna),
                     sobre,
                 )
             return (resultado as? ResultadoDescifrado.Ok)?.bytes?.toString(Charsets.UTF_8)
         }
 
         private companion object {
-            const val TABLA = "Conexion"
             const val COLUMNA_PASSWORD = "password_cifrada"
             const val COLUMNA_URL_LISTA = "url_lista_cifrada"
             const val COLUMNA_URL_GUIA = "url_guia_cifrada"

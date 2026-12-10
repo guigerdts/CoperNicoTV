@@ -309,6 +309,7 @@
     <string name="conexiones_formato_m3u8">M3U8</string>
     <string name="conexiones_formato_ts">TS</string>
     <string name="conexiones_guia_actual">Guía actual: %1$s</string>
+    <string name="conexiones_quitar_guia">Quitar guía EPG</string>
     <string name="conexiones_lista_actual">Lista actual: %1$s</string>
     <string name="conexiones_eliminar_titulo">Eliminar conexión</string>
     <string name="conexiones_eliminar_mensaje">Se eliminará «%1$s» junto con sus credenciales guardadas. El catálogo importado y los favoritos se conservan.</string>

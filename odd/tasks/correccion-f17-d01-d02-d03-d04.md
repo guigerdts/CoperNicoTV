@@ -38,3 +38,10 @@ RED observado: `:core:test` no compilaba porque `AadsDatos`/`ResolucionGuia` no 
 ### L4 (2026-12-10, D-04)
 
 Causa demostrada por correlación: `ActualizacionRepositorio.aplicar` mantiene una única transacción de escritura durante toda la reconciliación (incluidos los `UPDATE Canal`/`Apariencia` que aparecen en el logcat), mientras `ConexionRepositorio.guardar` necesita otra transacción de escritura. SQLite permite un solo escritor: espera de 248–296 s, ANR expirado y reversión al force-stop. Descartados: pool agotado (`3 available`), `UPDATE` lento (1–24 ms), falta de `ensureActive()`. Sin cambios de producción ni timeouts: propuesta separada en `docs/evidence/diagnostico-d04-sqlite.md` para F-20.
+
+### L5 (2026-12-10, cierre de unidades de trabajo)
+
+- `15c7012 fix(crypto): unificar AAD de URLs materializadas y conservar datos legacy` — T1/T2 (AAD central, multi-AAD, lectores y tests de core).
+- `56f690c fix(conexiones): conservar la guia M3U al editar y permitir quitarla` — T3 (tri-estado, UI explícita, tests de repositorio).
+- `a2038a5 docs(evidence): diagnosticar D-04 y documentar la correccion F-17` — T4/T6 (diagnóstico e informe).
+- El hook local `gga run` rechazó el primer intento de `56f690c` por un `repositorio()` duplicado en el test (fallo real de compilación) y uso de `!!` sin justificación; se corrigió con una sola helper y `checkNotNull`, y el hook pasó. No se usó `--no-verify`.

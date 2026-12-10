@@ -15,6 +15,7 @@ import com.copernicotv.app.data.db.entities.FuenteEntity
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.app.data.db.entities.ObservacionPendienteImportacionEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.crypto.ResultadoDescifrado
@@ -295,13 +296,15 @@ class ReconstructorIndiceHmacTest {
     private suspend fun insertarLista(
         fuenteId: Long,
         url: String,
+        cifrado: ByteArray = cifrarConAad(AadsDatos.LISTA_UBICACION, url),
+        hmac: ByteArray = sobreDe(1, CampoUrl.LISTA_UBICACION, url),
     ): Long =
         db.listaDao().insertar(
             ListaEntity(
                 fuenteId = fuenteId,
                 nombre = "Lista de prueba",
-                ubicacionCifrada = cifrar("Lista", "ubicacion_cifrada", url),
-                ubicacionHmac = sobreDe(1, CampoUrl.LISTA_UBICACION, url),
+                ubicacionCifrada = cifrado,
+                ubicacionHmac = hmac,
                 esquema = "m3u",
                 orden = 0,
                 estado = "activa",
@@ -384,10 +387,15 @@ class ReconstructorIndiceHmacTest {
         tabla: String,
         columna: String,
         url: String,
+    ): ByteArray = cifrarConAad(CifradoAes.aad(tabla, columna), url)
+
+    private fun cifrarConAad(
+        aad: String,
+        url: String,
     ): ByteArray =
         CifradoAes.cifrar(
             claves.claveAes,
-            CifradoAes.aad(tabla, columna),
+            aad,
             url.toByteArray(Charsets.UTF_8),
         )
 
@@ -610,12 +618,16 @@ class ReconstructorIndiceHmacTest {
             ),
         )
 
-    private suspend fun insertarFuenteGuia(url: String): Long =
+    private suspend fun insertarFuenteGuia(
+        url: String,
+        cifrado: ByteArray? = cifrarConAad(AadsDatos.FUENTE_GUIA_URL, url),
+        hmac: ByteArray = sobreDe(1, CampoUrl.FUENTE_GUIA_URL, url),
+    ): Long =
         db.fuenteGuiaDao().insertar(
             FuenteGuiaEntity(
                 nombre = "Guia de prueba",
-                urlCifrada = cifrar("FuenteGuia", "url_cifrada", url),
-                urlHmac = sobreDe(1, CampoUrl.FUENTE_GUIA_URL, url),
+                urlCifrada = cifrado,
+                urlHmac = hmac,
                 usarRetencionGlobal = true,
                 creadoEn = ahora,
                 actualizadoEn = ahora,
@@ -643,6 +655,7 @@ class ReconstructorIndiceHmacTest {
     private companion object {
         const val URL_CANAL = "https://example.com/canal.m3u8"
         const val URL_LISTA = "https://example.com/lista.m3u"
+        const val URL_GUIA = "https://example.com/guia.xml"
         const val URL_LOGO = "https://example.com/logo.png"
     }
 }

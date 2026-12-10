@@ -11,6 +11,7 @@ import com.copernicotv.app.data.db.entities.CanalEntity
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.app.data.db.entities.ObservacionPendienteImportacionEntity
+import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
 import com.copernicotv.core.hmac.EstadoIndiceHmac
@@ -290,7 +291,7 @@ internal class ReconstructorIndiceHmac
                         DefinicionColumna(
                             entidad = ENTIDAD_LISTA,
                             campo = CampoUrl.LISTA_UBICACION,
-                            aad = AAD_UBICACION,
+                            aad = AadsDatos.LISTA_UBICACION,
                             escritura = { dao, id, cifrado, hmac -> dao.reingresarUbicacionLista(id, cifrado, hmac) },
                         ),
                     )
@@ -324,7 +325,7 @@ internal class ReconstructorIndiceHmac
                         DefinicionColumna(
                             entidad = ENTIDAD_FUENTE_GUIA,
                             campo = CampoUrl.FUENTE_GUIA_URL,
-                            aad = AAD_FUENTE_GUIA,
+                            aad = AadsDatos.FUENTE_GUIA_URL,
                             escritura = { dao, id, cifrado, hmac ->
                                 dao.reingresarUrlFuenteGuia(id, cifrado, hmac)
                             },
@@ -461,7 +462,8 @@ internal class ReconstructorIndiceHmac
                                 entidadId = lista.id,
                                 columna = COLUMNA_UBICACION,
                                 campo = CampoUrl.LISTA_UBICACION,
-                                aad = AAD_UBICACION,
+                                aad = AadsDatos.LISTA_UBICACION,
+                                aads = AadsDatos.LECTURA_UBICACION_LISTA,
                             ),
                     ),
                     claveObjetivo,
@@ -716,7 +718,8 @@ internal class ReconstructorIndiceHmac
                                 entidadId = fila.id,
                                 columna = COLUMNA_URL,
                                 campo = CampoUrl.FUENTE_GUIA_URL,
-                                aad = AAD_FUENTE_GUIA,
+                                aad = AadsDatos.FUENTE_GUIA_URL,
+                                aads = AadsDatos.LECTURA_URL_FUENTE_GUIA,
                             ),
                     ),
                     claveObjetivo,
@@ -783,11 +786,9 @@ internal class ReconstructorIndiceHmac
             const val COLUMNA_URL = "urlHmac"
             const val AAD_URL_STREAM = "Canal.url_stream_cifrada"
             const val AAD_LOGO = "Canal.logo_url_cifrada"
-            const val AAD_UBICACION = "Lista.ubicacion_cifrada"
             const val AAD_OBSERVACION_URL = "ObservacionPendienteImportacion.url_cifrada"
             const val AAD_OBSERVACION_LOGO = "ObservacionPendienteImportacion.logo_url_cifrada"
             const val AAD_CACHE_M3U = "CacheM3U.url_cifrada"
             const val AAD_CACHE_XMLTV = "CacheXmltv.url_cifrada"
-            const val AAD_FUENTE_GUIA = "FuenteGuia.url_cifrada"
         }
     }

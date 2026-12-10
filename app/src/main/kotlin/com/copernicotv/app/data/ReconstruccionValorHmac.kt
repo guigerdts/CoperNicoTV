@@ -84,7 +84,12 @@ internal class ReconstruccionValorHmac
                 return ResultadoValor.Pendiente
             }
             val descifrado =
-                CifradoAes.descifrarSobre(claves.claveAes, clavesDatos.clave(), valor.identidad.aad, cifrado)
+                CifradoAes.descifrarSobreConAads(
+                    claves.claveAes,
+                    clavesDatos.clave(),
+                    valor.identidad.aads,
+                    cifrado,
+                )
             if (descifrado is ResultadoDescifrado.Fallo) {
                 val motivo =
                     PlanReconstruccionHmac.motivoPorDescifrado(descifrado)
@@ -146,7 +151,10 @@ internal data class IdentidadHmac(
     val entidadId: Long,
     val columna: String,
     val campo: CampoUrl,
+    /** AAD canónico de escritura, usado al reingresar el valor. */
     val aad: String,
+    /** AAD históricos aceptados al reconstruir; por defecto solo [aad]. */
+    val aads: List<String> = listOf(aad),
 )
 
 /** Valor persistido que se está evaluando. */

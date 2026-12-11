@@ -1,0 +1,140 @@
+name: Validación F17 APK Release
+
+# Workflow manual de validación: compila una APK Release firmada desde un SHA
+# explícito de main, sin crear tags, sin GitHub Release y sin manifiesto OTA.
+# El artifact es temporal y se descarga para repetir la campaña física F-17.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: "SHA de main a compilar (ej. f29dcd8...)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f17-release-validation-${{ inputs.commit_sha }}
+  cancel-in-progress: false
+
+jobs:
+  compilar:
+    name: compilar y verificar
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OTA_VERSION_CODE: "6"
+      OTA_VERSION_NAME: "1.0.0-beta.6"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Verificar que el SHA pertenece a main
+        id: sha
+        env:
+          SHA_SOLICITADO: ${{ inputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git cat-file -e "${SHA_SOLICITADO}^{commit}"
+          git merge-base --is-ancestor "${SHA_SOLICITADO}" origin/main
+          echo "SHA confirmado en main: ${SHA_SOLICITADO}"
+          git checkout --detach "${SHA_SOLICITADO}"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Verificar que las claves están configuradas
+        env:
+          OTA_CERT_SHA256: ${{ vars.OTA_CERT_SHA256 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          faltan=0
+          for NOMBRE in OTA_CERT_SHA256 ANDROID_KEYSTORE_BASE64 \
+            ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!NOMBRE:-}" ]; then
+              echo "Falta ${NOMBRE}; no se puede firmar la APK de validación." >&2
+              faltan=1
+            fi
+          done
+          exit "${faltan}"
+
+      - name: Materializar keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.keystore"
+
+      - name: Cache de FFmpeg compilado
+        uses: actions/cache@v4
+        with:
+          path: native/ffmpeg/install
+          key: ffmpeg-7.1.1-${{ runner.os }}-${{ hashFiles('scripts/ffmpeg/build-ffmpeg.sh') }}
+
+      - name: Compilar subconjunto FFmpeg (LGPL)
+        run: |
+          [ -f native/ffmpeg/install/arm64-v8a/lib/libavcodec.a ] || \
+            bash scripts/ffmpeg/build-ffmpeg.sh
+
+      - name: Ensamblar APK release firmado
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verificar firma, versión y metadatos
+        id: apk
+        env:
+          OTA_CERT_SHA256: ${{ vars.OTA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)"
+          [ -n "${APK}" ] || { echo "No se generó APK release." >&2; exit 1; }
+          bash tools/ota/verificar-apk-release.sh "${APK}"
+          mkdir -p artifacts
+          cp "${APK}" "artifacts/copernicotv-1.0.0-beta.6.apk"
+          {
+            echo "commit_sha=${{ inputs.commit_sha }}"
+            echo "package=com.copernicotv.app"
+            echo "version_code=6"
+            echo "version_name=1.0.0-beta.6"
+            echo "certificado_oficial=${OTA_CERT_SHA256}"
+            echo "verificacion=verificar-apk-release.sh"
+          } > artifacts/metadatos.txt
+
+      - name: Publicar artifact temporal
+        uses: actions/upload-artifact@v4
+        with:
+          name: f17-beta6-${{ inputs.commit_sha }}-r${{ github.run_id }}
+          path: |
+            artifacts/copernicotv-1.0.0-beta.6.apk
+            artifacts/metadatos.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resumen
+        run: |
+          {
+            echo "### Validación F17"
+            echo "- SHA compilado: \`${{ inputs.commit_sha }}\`"
+            echo "- Package: com.copernicotv.app"
+            echo "- Versión: 1.0.0-beta.6 (versionCode 6)"
+            echo "- Firma: verificada contra \`vars.OTA_CERT_SHA256\`"
+            echo "- Artifact: \`f17-beta6-${{ inputs.commit_sha }}-r${{ github.run_id }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

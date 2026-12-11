@@ -41,7 +41,7 @@ class CoperNicoApplication :
     lateinit var indiceHmac: IndiceHmacRepositorio
 
     @Inject
-    lateinit var reconstructorIndiceHmac: ReconstructorIndiceHmac
+    internal lateinit var reconstructorIndiceHmac: ReconstructorIndiceHmac
 
     private val alcanceArranque = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

@@ -14,7 +14,10 @@ import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.core.crypto.AadsDatos
 import com.copernicotv.core.crypto.CifradoAes
 import com.copernicotv.core.crypto.HmacUrl
+import com.copernicotv.core.hmac.FaseIndiceHmac
+import com.copernicotv.core.hmac.GeneracionHmac
 import com.copernicotv.core.hmac.MotivoHmacPendiente
+import com.copernicotv.core.hmac.ResultadoTransicion
 import com.copernicotv.core.identity.CampoUrl
 import com.copernicotv.core.identity.CanonicalizadorUrl
 import com.copernicotv.core.identity.ResultadoCanonizacion
@@ -73,6 +76,35 @@ class ReconstructorIndiceHmacGuiaTest {
     fun cerrar() {
         db.close()
     }
+
+    @Test
+    fun `el disparador de arranque reconstruye tras detectar perdida de clave`() =
+        runBlocking {
+            val fuenteId = insertarFuente()
+            val listaId =
+                insertarLista(
+                    fuenteId,
+                    URL_LISTA,
+                    cifrado = cifrarConAad(AadsDatos.CONEXION_URL_LISTA, URL_LISTA),
+                )
+            val guiaId =
+                insertarFuenteGuia(
+                    URL_GUIA,
+                    cifrado = cifrarConAad(AadsDatos.CONEXION_URL_GUIA, URL_GUIA),
+                )
+
+            indice.detectarPerdidaClave(ahora)
+            assertEquals(FaseIndiceHmac.RECUPERACION_PENDIENTE, indice.estado().fase)
+            val activa = checkNotNull(GeneracionHmac.parsear(indice.estado().versionActiva))
+            assertTrue(indice.iniciarReconstruccion(activa + 1) is ResultadoTransicion.Ok)
+
+            reconstructor.reconstruir(ahora)
+
+            assertEquals(FaseIndiceHmac.OPERATIVO, indice.estado().fase)
+            assertArrayEquals(sobreDe(activa + 1, CampoUrl.LISTA_UBICACION, URL_LISTA), hmacLista(listaId))
+            assertArrayEquals(sobreDe(activa + 1, CampoUrl.FUENTE_GUIA_URL, URL_GUIA), hmacGuia(guiaId))
+            assertEquals(0, indice.pendientes().size)
+        }
 
     @Test
     fun `reconstruye la ubicacion de lista sellada con el aad de Conexion`() =

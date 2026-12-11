@@ -4,6 +4,10 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.copernicotv.app.data.GuardiaArranqueIndiceHmac
+import com.copernicotv.app.data.IndiceHmacRepositorio
+import com.copernicotv.app.data.ReconstructorIndiceHmac
+import com.copernicotv.core.hmac.GeneracionHmac
+import com.copernicotv.core.hmac.ResultadoTransicion
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,12 +37,30 @@ class CoperNicoApplication :
     @Inject
     lateinit var guardiaArranqueIndiceHmac: GuardiaArranqueIndiceHmac
 
+    @Inject
+    lateinit var indiceHmac: IndiceHmacRepositorio
+
+    @Inject
+    lateinit var reconstructorIndiceHmac: ReconstructorIndiceHmac
+
     private val alcanceArranque = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
         alcanceArranque.launch {
-            guardiaArranqueIndiceHmac.evaluar()
+            when (guardiaArranqueIndiceHmac.evaluar()) {
+                GuardiaArranqueIndiceHmac.ResultadoArranque.PerdidaDetectada -> {
+                    val activa = GeneracionHmac.parsear(indiceHmac.estado().versionActiva) ?: return@launch
+                    if (indiceHmac.iniciarReconstruccion(activa + 1) is ResultadoTransicion.Ok) {
+                        reconstructorIndiceHmac.reconstruir()
+                    }
+                }
+
+                GuardiaArranqueIndiceHmac.ResultadoArranque.RecuperacionEnMarcha ->
+                    reconstructorIndiceHmac.reconstruir()
+
+                else -> Unit
+            }
         }
     }
 

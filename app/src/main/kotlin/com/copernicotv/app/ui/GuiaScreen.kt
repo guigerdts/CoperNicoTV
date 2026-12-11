@@ -1,6 +1,7 @@
 package com.copernicotv.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -261,7 +263,10 @@ private fun SelectorFuentes(
 ) {
     if (estado.fuentes.isEmpty()) return
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        // S27d/S27e: con varias guías los chips no caben; sin scroll la cuarta
+        // fuente queda inalcanzable y sus asociaciones pendientes no se pueden
+        // resolver desde la UI.
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         estado.fuentes.forEach { fuente ->

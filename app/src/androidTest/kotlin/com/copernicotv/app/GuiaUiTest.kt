@@ -113,6 +113,29 @@ class GuiaUiTest {
         }
     }
 
+    @Test
+    fun elSelectorDeFuentesPermiteAlcanzarLaCuartaGuia() {
+        val ahora = Instant.now()
+        runBlocking {
+            listOf("Guía A", "Guía B", "Guía C", "Guía D").forEach { nombre ->
+                db.fuenteGuiaDao().insertar(
+                    FuenteGuiaEntity(
+                        nombre = nombre,
+                        usarRetencionGlobal = true,
+                        creadoEn = ahora,
+                        actualizadoEn = ahora,
+                    ),
+                )
+            }
+        }
+
+        abrirGuia()
+        composeRule.waitUntil(TIEMPO_ESPERA) {
+            composeRule.onAllNodesWithText("Guía D").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText("Guía D").onFirst().performScrollTo().assertIsDisplayed()
+    }
+
     private fun abrirGuia() {
         esperarTag(TAG_GUIA)
         composeRule.onNodeWithTag(TAG_GUIA).performScrollTo().performClick()

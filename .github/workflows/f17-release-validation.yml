@@ -33,6 +33,9 @@ jobs:
           fetch-depth: 0
           ref: main
 
+      - name: Guardar verificador del workflow
+        run: cp tools/ota/verificar-apk-release.sh "${RUNNER_TEMP}/verificar-apk-release.sh"
+
       - name: Verificar que el SHA pertenece a main
         id: sha
         env:
@@ -106,7 +109,7 @@ jobs:
           set -euo pipefail
           APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -1)"
           [ -n "${APK}" ] || { echo "No se generó APK release." >&2; exit 1; }
-          bash tools/ota/verificar-apk-release.sh "${APK}"
+          bash "${RUNNER_TEMP}/verificar-apk-release.sh" "${APK}"
           mkdir -p artifacts
           cp "${APK}" "artifacts/copernicotv-1.0.0-beta.6.apk"
           {

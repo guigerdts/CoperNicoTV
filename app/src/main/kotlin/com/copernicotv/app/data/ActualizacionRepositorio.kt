@@ -214,7 +214,7 @@ class ActualizacionRepositorio
                                 aparienciasNuevas +=
                                     AparienciaEntity(
                                         listaId = lista.id,
-                                        canalId = canalId,
+                                        canalId = canalId.toInt(),
                                         grupoId = grupoId,
                                         orden = orden++,
                                         groupTitle = apariencia.groupTitle,

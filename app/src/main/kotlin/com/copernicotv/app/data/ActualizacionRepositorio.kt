@@ -84,7 +84,6 @@ class ActualizacionRepositorio
     ) {
         private val io = Dispatchers.IO
         private val escritorCanales = CanalEscritor(db)
-        private val escritorApariencias = AparienciaEscritor(db)
         private val escritorLotes = ActualizacionLotesEscritor(db, clavesDatos)
 
         /**
@@ -193,35 +192,57 @@ class ActualizacionRepositorio
                         val grupos = HashMap<String, Long>()
                         val actualizadas =
                             escritorLotes.aplicar(lista.id, plan, importado.canales, ahora, grupos)
-                        var nuevas = 0
+                        val nuevasDeclaraciones =
+                            plan.declaraciones.filter { it.destino == DestinoDeclaracion.CANAL_NUEVO }
+                        val nuevasEntidades =
+                            nuevasDeclaraciones.map { destino ->
+                                prepararCanal(
+                                    fuenteId = fuente.id,
+                                    declaracion = importado.canales[destino.indice],
+                                    ahora = ahora,
+                                )
+                            }
+                        // D-04: una sola inserción agrupada por lote evita retener
+                        // el escritor SQLite durante un INSERT por canal.
+                        val idsNuevos = db.canalDao().insertarTodos(nuevasEntidades)
+                        val aparienciasNuevas = ArrayList<AparienciaEntity>()
+                        idsNuevos.forEachIndexed { posicion, canalId ->
+                            val declaracion = importado.canales[nuevasDeclaraciones[posicion].indice]
+                            var orden = 0L
+                            for (apariencia in declaracion.apariencias) {
+                                val grupoId = apariencia.groupTitle?.let { insertarGrupo(lista.id, it, grupos) }
+                                aparienciasNuevas +=
+                                    AparienciaEntity(
+                                        listaId = lista.id,
+                                        canalId = canalId,
+                                        grupoId = grupoId,
+                                        orden = orden++,
+                                        groupTitle = apariencia.groupTitle,
+                                        tvgName = apariencia.tvgName,
+                                        clavePresentacion = apariencia.clavePresentacion,
+                                        repeticiones = apariencia.repeticiones,
+                                        creadoEn = ahora,
+                                        actualizadoEn = ahora,
+                                    )
+                            }
+                        }
+                        for (lote in aparienciasNuevas.chunked(LOTE_ESCRITURA)) {
+                            db.aparienciaDao().insertarTodas(lote)
+                        }
+                        val nuevas = nuevasEntidades.size
                         var observaciones = 0
                         for (destino in plan.declaraciones) {
-                            // H-04: punto de cancelación entre declaraciones; la
-                            // transacción se revierte si el trabajo se cancela.
+                            if (destino.destino != DestinoDeclaracion.OBSERVACION) continue
                             currentCoroutineContext().ensureActive()
-                            when (destino.destino) {
-                                DestinoDeclaracion.CANAL_NUEVO -> {
-                                    insertarCanal(
-                                        fuenteId = fuente.id,
-                                        listaId = lista.id,
-                                        declaracion = importado.canales[destino.indice],
-                                        ahora = ahora,
-                                        grupos = grupos,
-                                    )
-                                    nuevas += 1
-                                }
-                                DestinoDeclaracion.OBSERVACION -> {
-                                    registrarObservacion(
-                                        fuenteId = fuente.id,
-                                        listaId = lista.id,
-                                        indice = destino.indice,
-                                        declaracion = importado.canales[destino.indice],
-                                        plan = plan,
-                                        ahora = ahora,
-                                    )
-                                    observaciones += 1
-                                }
-                            }
+                            registrarObservacion(
+                                fuenteId = fuente.id,
+                                listaId = lista.id,
+                                indice = destino.indice,
+                                declaracion = importado.canales[destino.indice],
+                                plan = plan,
+                                ahora = ahora,
+                            )
+                            observaciones++
                         }
                         registrarEvidencias(idEstado, plan, ahora)
                         registrarAusencias(idEstado, plan, ahora)
@@ -291,56 +312,30 @@ class ActualizacionRepositorio
             }
         }
 
-        private suspend fun insertarCanal(
+        /** Prepara la entidad sin escribir: la validación de unicidad se mantiene. */
+        private fun prepararCanal(
             fuenteId: Long,
-            listaId: Long,
             declaracion: CanalImportadoM3U,
             ahora: Instant,
-            grupos: MutableMap<String, Long>,
-        ): Long {
-            val canalId =
-                escritorCanales.insertar(
-                    CanalEntity(
-                        fuenteId = fuenteId,
-                        nombre = declaracion.nombre,
-                        urlStreamCifrada = cifrar(declaracion.urlOriginal, "Canal", "url_stream_cifrada"),
-                        urlStreamHmac = declaracion.urlStreamHmac.toByteArray(Charsets.UTF_8),
-                        logoUrlCifrada = cifrarLogo(declaracion.logoOriginal),
-                        logoUrlHmac = declaracion.logoHmac?.toByteArray(Charsets.UTF_8),
-                        tvgId = declaracion.tvgId,
-                        claveCanonica = declaracion.claveCanonica,
-                        claveUnicidad = declaracion.claveUnicidad,
-                        claveDerivable = declaracion.claveDerivable,
-                        atributosExtra = CodecAtributosExtra.codificar(declaracion.atributosExtra),
-                        creadoEn = ahora,
-                        actualizadoEn = ahora,
-                    ),
-                    tvgIdUnico(declaracion),
+        ): CanalEntity {
+            val canal =
+                CanalEntity(
+                    fuenteId = fuenteId,
+                    nombre = declaracion.nombre,
+                    urlStreamCifrada = cifrar(declaracion.urlOriginal, "Canal", "url_stream_cifrada"),
+                    urlStreamHmac = declaracion.urlStreamHmac.toByteArray(Charsets.UTF_8),
+                    logoUrlCifrada = cifrarLogo(declaracion.logoOriginal),
+                    logoUrlHmac = declaracion.logoHmac?.toByteArray(Charsets.UTF_8),
+                    tvgId = declaracion.tvgId,
+                    claveCanonica = declaracion.claveCanonica,
+                    claveUnicidad = declaracion.claveUnicidad,
+                    claveDerivable = declaracion.claveDerivable,
+                    atributosExtra = CodecAtributosExtra.codificar(declaracion.atributosExtra),
+                    creadoEn = ahora,
+                    actualizadoEn = ahora,
                 )
-            var orden = db.aparienciaDao().maxOrden(listaId) + 1
-            for (apariencia in declaracion.apariencias) {
-                val grupoId = apariencia.groupTitle?.let { insertarGrupo(listaId, it, grupos) }
-                val escritura =
-                    escritorApariencias.upsert(
-                        AparienciaEntity(
-                            listaId = listaId,
-                            canalId = canalId,
-                            grupoId = grupoId,
-                            orden = orden++,
-                            groupTitle = apariencia.groupTitle,
-                            tvgName = apariencia.tvgName,
-                            clavePresentacion = apariencia.clavePresentacion,
-                            repeticiones = apariencia.repeticiones,
-                            creadoEn = ahora,
-                            actualizadoEn = ahora,
-                        ),
-                        ahora,
-                    )
-                if (escritura is ResultadoUpsertApariencia.Rechazada) {
-                    throw ImportacionRechazada(escritura.codigo)
-                }
-            }
-            return canalId
+            escritorCanales.validar(canal, tvgIdUnico(declaracion))
+            return canal
         }
 
         private suspend fun registrarEvidencias(

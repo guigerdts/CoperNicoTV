@@ -1,6 +1,5 @@
 package com.copernicotv.app.data
 
-import com.copernicotv.core.conexion.ConexionXtream
 import com.copernicotv.core.conexion.EstadoConexion
 import com.copernicotv.core.conexion.TipoConexion
 import kotlinx.coroutines.Dispatchers
@@ -9,7 +8,6 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
-import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
 
@@ -63,10 +61,10 @@ class SondaConexion
         ): ResultadoSonda =
             withContext(Dispatchers.IO) {
                 var destino = url
-                repeat(MAX_REDIRECCIONES + 1) { salto ->
+                repeat(RedireccionesHttp.MAX_REDIRECCIONES + 1) { salto ->
                     when (val paso = solicitar(destino, tipo)) {
                         is Paso.Seguir -> {
-                            if (salto == MAX_REDIRECCIONES) {
+                            if (salto == RedireccionesHttp.MAX_REDIRECCIONES) {
                                 return@withContext fallo(CodigosSonda.DEMASIADAS_REDIRECCIONES)
                             }
                             destino = paso.destino
@@ -146,17 +144,10 @@ class SondaConexion
             url: String,
             codigo: Int,
         ): Paso {
-            val ubicacion = conexion.getHeaderField("Location") ?: return Paso.Final(fallo(CodigosSonda.REDIRECCION_INVALIDA, codigo))
-            val resuelta =
-                try {
-                    URI(url).resolve(ubicacion).toString()
-                } catch (_: IllegalArgumentException) {
-                    return Paso.Final(fallo(CodigosSonda.REDIRECCION_INVALIDA, codigo))
-                }
-            val validada =
-                ConexionXtream.validarDestinoHttp(resuelta)
+            val destino =
+                RedireccionesHttp.destinoSeguro(url, conexion.getHeaderField("Location"))
                     ?: return Paso.Final(fallo(CodigosSonda.REDIRECCION_INVALIDA, codigo))
-            return Paso.Seguir(validada)
+            return Paso.Seguir(destino)
         }
 
         private fun analizar(
@@ -207,7 +198,6 @@ class SondaConexion
         }
 
         private companion object {
-            const val MAX_REDIRECCIONES = 3
             const val MAX_MUESTRA = 8_192
         }
     }

@@ -53,7 +53,10 @@ class D04ConcurrenciaTest {
         val indice = IndiceHmacRepositorio(db, claves)
         actualizacion = ActualizacionRepositorio(db, claves, clavesDatos, indice, contexto)
         conexiones = ConexionRepositorio(db, claves, clavesDatos, indice)
-        runBlocking { sembrar() }
+        runBlocking {
+            indice.inicializarLegitimamente()
+            sembrar()
+        }
     }
 
     @Test

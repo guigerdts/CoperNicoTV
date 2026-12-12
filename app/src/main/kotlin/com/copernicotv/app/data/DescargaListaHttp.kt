@@ -27,6 +27,9 @@ internal const val ERROR_HTTP_5XX = "http_5xx"
 internal class DescargaListaHttp(
     private val tiempos: TiemposHttp = TiemposHttp(),
     private val verificaCleartext: VerificacionCleartext = VerificacionCleartext(::politicaCleartextPermitida),
+    private val abrirConexion: (String) -> HttpURLConnection? = {
+        URL(it).openConnection() as? HttpURLConnection
+    },
 ) {
     fun descargar(
         url: String,
@@ -59,7 +62,7 @@ internal class DescargaListaHttp(
         ) {
             return Intento.Final(fallo(ERROR_BLOQUEO_HTTP))
         }
-        val conexion = URL(destino).openConnection() as? HttpURLConnection ?: return Intento.Final(fallo(ERROR_SIN_CONEXION))
+        val conexion = abrirConexion(destino) ?: return Intento.Final(fallo(ERROR_SIN_CONEXION))
         conexion.connectTimeout = tiempos.conexionMs
         conexion.readTimeout = tiempos.lecturaMs
         conexion.requestMethod = "GET"

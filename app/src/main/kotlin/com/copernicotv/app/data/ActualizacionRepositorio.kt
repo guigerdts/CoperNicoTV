@@ -208,13 +208,13 @@ class ActualizacionRepositorio
                         val aparienciasNuevas = ArrayList<AparienciaEntity>()
                         idsNuevos.forEachIndexed { posicion, canalId ->
                             val declaracion = importado.canales[nuevasDeclaraciones[posicion].indice]
-                            var orden = 0L
+                            var orden = 0
                             for (apariencia in declaracion.apariencias) {
                                 val grupoId = apariencia.groupTitle?.let { insertarGrupo(lista.id, it, grupos) }
                                 aparienciasNuevas +=
                                     AparienciaEntity(
                                         listaId = lista.id,
-                                        canalId = canalId.toInt(),
+                                        canalId = canalId,
                                         grupoId = grupoId,
                                         orden = orden++,
                                         groupTitle = apariencia.groupTitle,

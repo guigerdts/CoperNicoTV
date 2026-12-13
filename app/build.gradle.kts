@@ -99,6 +99,15 @@ android {
         }
     }
 
+    // La variante instrumentada por defecto sigue siendo `debug` para no alterar
+    // la CI existente; el cierre aislado de H-01 pide explícitamente su variante.
+    testBuildType =
+        if (project.hasProperty("h01Aislado")) {
+            "h01isolated"
+        } else {
+            "debug"
+        }
+
     signingConfigs {
         if (archivoKeystoreRelease != null) {
             create("release") {

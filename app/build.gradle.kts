@@ -86,6 +86,7 @@ android {
         buildConfigField("String", "OTA_REPOSITORIO", cadenaBuildConfig("OTA_REPOSITORIO", "guigerdts/CoperNicoTV"))
         buildConfigField("String", "OTA_MANIFIESTO_PUBKEY", cadenaBuildConfig("OTA_MANIFIESTO_PUBKEY"))
         buildConfigField("String", "OTA_CERT_SHA256", cadenaBuildConfig("OTA_CERT_SHA256"))
+        buildConfigField("boolean", "H01_ENTORNO_AISLADO", "false")
 
         testInstrumentationRunner = "com.copernicotv.app.HiltTestRunner"
 
@@ -115,6 +116,16 @@ android {
             // Sin keystore configurado queda nulo y el APK se ensambla sin
             // firmar: el workflow de release es el único que publica.
             signingConfig = signingConfigs.findByName("release")
+        }
+
+        // Entorno aislado para el cierre físico de H-01. Paquete, directorio de
+        // archivos, base de datos y Keystore propios; nunca sustituye a beta.8.
+        create("h01isolated") {
+            isMinifyEnabled = false
+            isDebuggable = true
+            applicationIdSuffix = ".h01isolated"
+            versionNameSuffix = "-h01-isolated"
+            buildConfigField("boolean", "H01_ENTORNO_AISLADO", "true")
         }
     }
 

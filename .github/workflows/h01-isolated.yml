@@ -1,0 +1,42 @@
+name: H-01 entorno aislado (build de instrumentación)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-aislado:
+    name: build h01isolated + androidTest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Cache de FFmpeg compilado
+        uses: actions/cache@v4
+        with:
+          path: native/ffmpeg/install
+          key: ffmpeg-7.1.1-${{ runner.os }}-${{ hashFiles('scripts/ffmpeg/build-ffmpeg.sh') }}
+      - name: Compilar subconjunto FFmpeg (LGPL)
+        run: |
+          [ -f native/ffmpeg/install/arm64-v8a/lib/libavcodec.a ] || \
+            bash scripts/ffmpeg/build-ffmpeg.sh
+      - name: Ensamblar APK y APK de instrumentación aislados
+        run: ./gradlew :app:assembleH01Isolated :app:assembleH01IsolatedAndroidTest --stacktrace
+      - name: Publicar APKs aislados
+        uses: actions/upload-artifact@v4
+        with:
+          name: h01-isolated-apks
+          path: |
+            app/build/outputs/apk/h01isolated/*.apk
+            app/build/outputs/apk/androidTest/h01isolated/*.apk
+          if-no-files-found: error
+      - name: Publicar resultado de compilación de la prueba H-01
+        if: always()
+        run: echo "La ejecución física se realiza en el dispositivo con los APKs del artifact h01-isolated-apks."

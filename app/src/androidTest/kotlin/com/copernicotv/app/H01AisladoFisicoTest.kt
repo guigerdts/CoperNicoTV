@@ -84,7 +84,7 @@ class H01AisladoFisicoTest {
             .build()
 
     @Test
-    fun `perdida de clave detectable recuperacion y persistencia sin tocar datos`() =
+    fun h01_perdida_recuperacion_y_persistencia_aislada() =
         runBlocking {
             val contexto = ApplicationProvider.getApplicationContext<Context>()
             val claves = ClavesPruebaH01()

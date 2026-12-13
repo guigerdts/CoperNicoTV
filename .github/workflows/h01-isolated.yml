@@ -1,6 +1,8 @@
 name: H-01 entorno aislado (build de instrumentación)
 
 on:
+  push:
+    branches: ["fix/f17-cierre"]
   workflow_dispatch:
 
 permissions:

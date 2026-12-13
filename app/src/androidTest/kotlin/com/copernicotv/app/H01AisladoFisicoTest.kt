@@ -94,8 +94,8 @@ class H01AisladoFisicoTest {
             // 1 y 2: creación y lectura normal con clave de prueba.
             var db = abrir(contexto)
             var indice = IndiceHmacRepositorio(db, claves, operativas)
-            val sello = indice.inicializarLegitimamente(ahora)
-            assertTrue(sello is com.copernicotv.core.hmac.SelloIndiceHmac.Disponible)
+            val estadoInicial = indice.inicializarLegitimamente(ahora)
+            assertEquals(FaseIndiceHmac.OPERATIVO, estadoInicial.fase)
             val canonica = CanonicalizadorUrl.canonizar(url, CampoUrl.CANAL_URL_STREAM) as ResultadoCanonizacion.Ok
             val sobreV1 =
                 HmacUrl.calcularSobre(

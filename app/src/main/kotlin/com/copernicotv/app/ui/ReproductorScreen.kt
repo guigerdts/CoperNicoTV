@@ -253,7 +253,7 @@ fun ReproductorScreen(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(ColoresVideo.velo)
                 .testTag(TAG_REPRODUCTOR),
     ) {
         when (val actual = estado) {
@@ -629,7 +629,7 @@ private fun BoxScope.BarraSuperior(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent),
+                        listOf(ColoresVideo.velo.copy(alpha = 0.72f), Color.Transparent),
                     ),
                 )
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
@@ -650,14 +650,14 @@ private fun BoxScope.BarraSuperior(
             ) {
                 Text(
                     text = datos.nombre ?: stringResource(R.string.catalogo_sin_nombre),
-                    color = Color.White,
+                    color = ColoresVideo.texto,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = etiquetaFase(fase),
-                    color = Color.White.copy(alpha = 0.8f),
+                    color = ColoresVideo.texto.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.testTag(TAG_REPRODUCTOR_FASE),
                 )
@@ -696,7 +696,7 @@ private fun BoxScope.BarraInferior(
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                        listOf(Color.Transparent, ColoresVideo.velo.copy(alpha = 0.72f)),
                     ),
                 )
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
@@ -733,7 +733,7 @@ private fun FilaProgreso(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = formatearTiempo(posicion),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag(TAG_REPRODUCTOR_TRANSCURRIDO),
         )
@@ -751,7 +751,7 @@ private fun FilaProgreso(
         )
         Text(
             text = formatearTiempo(if (duracion > 0L) duracion else -1L),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag(TAG_REPRODUCTOR_DURACION),
         )
@@ -883,7 +883,7 @@ private fun FilaVolumen(
         ) { Text("−") }
         Text(
             text = stringResource(R.string.reproductor_volumen_valor, (volumen * 100).roundToInt()),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.labelMedium,
             modifier =
                 Modifier
@@ -966,7 +966,7 @@ private fun BoxScope.AvisoImagen(estado: EstadoSesion) {
         }
     Surface(
         modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
-        color = Color.Black.copy(alpha = 0.66f),
+        color = ColoresVideo.panel,
         shape = MaterialTheme.shapes.small,
     ) {
         Text(
@@ -981,7 +981,7 @@ private fun BoxScope.AvisoImagen(estado: EstadoSesion) {
                         },
                     )
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -995,7 +995,7 @@ private fun BoxScope.IndicadorCarga(fase: EstadoReproductor) {
             Modifier
                 .align(Alignment.Center)
                 .testTag(TAG_REPRODUCTOR_BUFFER),
-        color = Color.White,
+        color = ColoresVideo.texto,
     )
 }
 
@@ -1032,7 +1032,7 @@ private fun BoxScope.AvisoRecuperacion(estado: EstadoSesion) {
 private fun BoxScope.AvisoRecuperacionCaja(texto: String) {
     Surface(
         modifier = Modifier.align(Alignment.Center),
-        color = Color.Black.copy(alpha = 0.78f),
+        color = ColoresVideo.panel,
         shape = MaterialTheme.shapes.medium,
     ) {
         Text(
@@ -1041,7 +1041,7 @@ private fun BoxScope.AvisoRecuperacionCaja(texto: String) {
                 Modifier
                     .testTag(TAG_REPRODUCTOR_REINTENTO)
                     .padding(horizontal = 24.dp, vertical = 16.dp),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.titleMedium,
         )
     }
@@ -1059,7 +1059,7 @@ private fun BoxScope.AvisoRecuperada(estado: EstadoSesion) {
     if (!estado.recuperadoRecientemente) return
     Surface(
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
-        color = Color.Black.copy(alpha = 0.66f),
+        color = ColoresVideo.panel,
         shape = MaterialTheme.shapes.small,
     ) {
         Text(
@@ -1068,7 +1068,7 @@ private fun BoxScope.AvisoRecuperada(estado: EstadoSesion) {
                 Modifier
                     .testTag(TAG_REPRODUCTOR_RECUPERADA)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -1288,7 +1288,7 @@ private fun ErrorReproduccion(
         }
         Text(
             text = stringResource(R.string.reproductor_error, codigo),
-            color = Color.White,
+            color = ColoresVideo.texto,
             style = MaterialTheme.typography.bodyLarge,
             modifier =
                 Modifier
@@ -1303,7 +1303,7 @@ private fun ErrorReproduccion(
                         R.string.reproductor_recuperacion_fallida,
                         diagnostico.intentosFallo,
                     ),
-                color = Color.White.copy(alpha = 0.78f),
+                color = ColoresVideo.texto.copy(alpha = 0.78f),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier =
                     Modifier

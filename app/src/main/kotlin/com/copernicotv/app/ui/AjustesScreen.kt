@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -95,7 +96,11 @@ fun AjustesScreen(
             // cambiado; se relee en vez de suponerla.
             onActualizarPermiso()
         }
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+    ) {
         Column(
             modifier =
                 Modifier
@@ -203,10 +208,12 @@ private fun TarjetaDisponible(
     onInstalar: () -> Unit,
     onPedirPermiso: () -> Unit,
 ) {
+    val forma = MaterialTheme.shapes.medium
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = forma,
+        modifier = Modifier.fillMaxWidth().panelCoperNico(forma),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

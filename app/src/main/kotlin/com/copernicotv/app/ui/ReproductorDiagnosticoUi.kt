@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +67,7 @@ internal fun PanelDiagnostico(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
+                .background(ColoresVideo.velo.copy(alpha = 0.72f))
                 // Consume los toques fuera del panel para que los controles de
                 // debajo no reciban una interacción mientras está abierto. Va en
                 // el padre: los hijos (botones) tienen prioridad de golpe y el
@@ -82,18 +81,18 @@ internal fun PanelDiagnostico(
                 Modifier
                     .fillMaxWidth(0.92f)
                     .fillMaxHeight(0.85f)
-                    .background(Color(0xFF101418), RoundedCornerShape(12.dp))
+                    .background(ColoresVideo.superficie, RoundedCornerShape(12.dp))
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.reproductor_diagnostico_titulo),
-                color = Color.White,
+                color = ColoresVideo.texto,
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
                 text = texto,
-                color = Color.White.copy(alpha = 0.92f),
+                color = ColoresVideo.texto.copy(alpha = 0.92f),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 modifier =

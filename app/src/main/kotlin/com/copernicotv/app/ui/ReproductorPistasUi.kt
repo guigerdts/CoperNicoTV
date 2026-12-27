@@ -135,7 +135,7 @@ internal fun AvisoPistas(pistas: EstadoPistas) {
         }
     Text(
         text = listOfNotNull(avisoAudio, avisoSubtitulos).joinToString(" "),
-        color = Color(0xFFFFB4AB),
+        color = ColoresVideo.rojo,
         style = MaterialTheme.typography.labelMedium,
         modifier = Modifier.testTag(TAG_REPRODUCTOR_AVISO_PISTAS),
     )
@@ -240,7 +240,7 @@ internal fun PanelPistas(
                 .fillMaxWidth()
                 .heightIn(max = 220.dp)
                 .verticalScroll(rememberScrollState())
-                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                .background(ColoresVideo.panel, RoundedCornerShape(8.dp))
                 .padding(8.dp)
                 .testTag(TAG_REPRODUCTOR_PANEL_PISTAS),
         // DC-11: separación entre objetivos táctiles adyacentes de 8 dp.
@@ -251,13 +251,13 @@ internal fun PanelPistas(
                 stringResource(
                     if (tipo == TipoPista.AUDIO) R.string.reproductor_audio else R.string.reproductor_subtitulos,
                 ),
-            color = Color.White.copy(alpha = 0.8f),
+            color = ColoresVideo.texto.copy(alpha = 0.8f),
             style = MaterialTheme.typography.labelMedium,
         )
         if (aviso) {
             Text(
                 text = stringResource(R.string.reproductor_preferencia_guardada, etiquetaPreferencia(preferencia)),
-                color = Color(0xFFFFB4AB),
+                color = ColoresVideo.rojo,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.testTag(TAG_REPRODUCTOR_PREFERENCIA_GUARDADA),
             )
@@ -418,10 +418,10 @@ internal fun BotonControl(
                 .testTag(tag)
                 .onFocusChanged { enfocado = it.isFocused }
                 .clip(forma)
-                .background(if (seleccionado) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                .background(if (seleccionado) ColoresVideo.texto.copy(alpha = 0.18f) else Color.Transparent)
                 .border(
                     width = if (enfocado) 2.dp else 1.dp,
-                    color = if (enfocado) Color.White else Color.White.copy(alpha = 0.32f),
+                    color = if (enfocado) ColoresVideo.texto else ColoresVideo.texto.copy(alpha = 0.32f),
                     shape = forma,
                 )
                 .clickable(enabled = habilitado, onClick = onClick)

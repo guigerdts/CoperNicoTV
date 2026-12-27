@@ -26,7 +26,7 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 
 - T1 · S1/S2 · inline · hecho (L2) · Diagnosticar EPG con datos reales del emulador sin exponer URL; identificar causa raíz.
 - T2 · S1/S2/S9 · inline · hecho (L3) · Corregir asociación automática de coincidencias inequívocas por `tvg-id`, reparar propuestas heurísticas heredadas, mensajes claros en español y recarga de la pantalla Guía al entrar; tests JVM con XMLTV de ejemplo.
-- T3 · S3 · pendiente (PASO 1) · Tokens de tema oscuro/claro y migración de pantallas.
+- T3 · S3 · hecho (L4) · Tokens de tema oscuro/claro y migración de pantallas.
 - T4 · S4/S5 · pendiente (PASO 2) · Inicio, navegación, Ajustes > Mis listas y tarjetas.
 - T5 · S10 · pendiente (PASO 3, aparte) · Asociaciones por resolver en lote con selección, exactas vs. dudosas, deshacer, transacción y progreso; tests y GGA.
 - T6 · S6 · pendiente (PASO 4) · Guía en cuadrícula horaria con logos, línea roja de ahora, «Ir a ahora» y ficha del programa.
@@ -53,4 +53,14 @@ Pedido del usuario: continuar con PASO 1 (tema oscuro por defecto, claro con los
 - Implementado en T2: `HeuristicaAsociacionEpg.proponer` confirma automáticamente `tvg-id` único normalizado (trim+minúsculas), promueve propuestas heurísticas heredadas del mismo canal y no toca manuales, revocadas, sospechosas, ambiguas ni con señales contradictorias; `EpgRepositorio.reconciliarAsociaciones` descarta actualizaciones de estabilidad superadas por la promoción; `AsociacionRepositorio.confirmarPropuestasUnicas` repara guías ya publicadas al cargar la Guía; `GuiaViewModel.cargar()` la invoca antes de consultar canales con guía; `MainActivity` recarga la Guía al entrar; `MensajesErrorGuia` traduce todos los códigos a español y se usa en Guía, administración y conexiones.
 - Tests: `EstabilidadAsociacionTest` (coincidencia única confirmada, promoción heredada, manual intacta), `EpgRepositorioTest` (auto-confirmación y publicación, ambigua no asocia, edición manual conservada, revocada no se recrea, reparación de propuesta heredada, regresión con XMLTV de ejemplo de dos canales únicos), `GuiaViewModelTest` (guía visible sin confirmar, reparación al cargar, sospechosa y resolución manual), `MensajesErrorGuiaTest`; `GuiaUiTest` actualizado para auto-confirmación y revocación de sospechosa.
 - Verificación local: `:core:test`, tests JVM focalizados de `:app`, `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. La suite JVM completa de `:app` agota la memoria virtual de Windows en `ActualizacionGrandeTest` (147.000 canales), limitación del entorno; no se ejecutó la suite instrumentada.
-- Próximo paso: commit de T2, instalar APK en `emulator-5554`, abrir la app y esperar captura antes de iniciar PASO 1 (tema).
+- T2 quedó en el commit `b61bfcd` (`fix(guia): confirma asociaciones epg por tvg-id y muestra errores claros`), con GGA en verde.
+- Próximo paso: instalar el APK de `b61bfcd` en `emulator-5554`, abrir la app y esperar captura antes de iniciar PASO 1 (tema).
+
+### L4 — PASO 1: tema (2026-12-27)
+
+- Implementado en T3: `PaletaTema` en `:core` es la fuente única de colores con paletas `OSCURO` (fondo `#0A0B14`, superficie `#141627`, azul `#00A8FF`, rojo `#FF1744`, texto `#FFFFFF`, secundario `#A9AEC7`, panel translúcido al 78 %, borde y brillo azul, degradado azul oscuro→negro) y `CLARO` con los mismos roles adaptados para contraste AA.
+- `CoperNicoTheme` traduce la paleta a tokens Compose (`CoperNicoTema.colores`), a los esquemas Material 3 y Compose for TV (todos los roles, sin morados por defecto), expone `ColoresVideo` para los controles sobre video y dibuja el degradado de fondo; las pantallas usan superficies raíz transparentes para dejarlo ver.
+- `Modifier.panelCoperNico` aplica panel translúcido + borde fino (usado en la tarjeta de actualización de Ajustes); se migraron los colores sueltos de los tres archivos del reproductor a tokens y el fondo de ventana XML referencia `@color/fondo_coper_nico`.
+- Tests: `PaletaTemaTest` en `:core` (valores aprobados, oscuro por defecto, degradado, panel 70–85 %, contraste AA de ambos temas) y `TemaCoperNicoTest` en `:app` (esquemas M3 y TV, panel translúcido).
+- Verificación local: `:core:test`, `:app:testDebugUnitTest --tests TemaCoperNicoTest`, `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. No se ejecutó la suite instrumentada.
+- Próximo paso: instalar el APK en `emulator-5554`, abrir la app y esperar captura antes de PASO 2 (inicio y tarjetas).

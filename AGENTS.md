@@ -1,9 +1,9 @@
 # CoperNicoTV: reglas del proyecto
 
 ## Entorno
-- Se desarrolla en Termux (Ubuntu aarch64, JDK 17, sin Android SDK local).
-- Los módulos Kotlin puros se prueban con `./gradlew test` en JVM.
-- El APK y los tests de Android se compilan en GitHub Actions.
+- Se desarrolla en Windows con Android Studio, JDK 17, Android SDK y emulador local.
+- Compilar y probar en local es el flujo normal: `./gradlew :core:test`, `./gradlew :app:testDebugUnitTest`, `./gradlew :app:assembleDebug`, `:app:ktlintCheck`, `:app:detekt` y `:app:connectedDebugAndroidTest` en el emulador.
+- GitHub Actions es la verificación final del PR (ver `## Entorno local y CI`).
 
 ## Kotlin
 - Kotlin idiomático; `val` por defecto, sin `!!` salvo justificación.
@@ -61,15 +61,24 @@ Se usan los cinco labels canónicos por defecto (`needs-triage`, `needs-info`, `
 
 Repo single-context: `GLOSSARY.md` en la raíz + `docs/adr/`. Ver `docs/agents/domain.md`.
 
+## Herramientas de agente
+
+- **Engram**: guardar y recuperar contexto y decisiones entre sesiones (`mem_context`, `mem_search`, `mem_save`, `mem_session_summary`). Guardar decisiones de arquitectura, correcciones de bugs y descubrimientos no obvios.
+- **CodeGraph**: indexar y consultar el código antes de buscar con grep; usar `codegraph explore` / `codegraph_context` para ubicar símbolos y flujos.
+- **Context7**: consultar documentación vigente de librerías y frameworks antes de usarlos o afirmar algo sobre su API.
+- **GGA**: ejecutar antes de cada commit sobre los archivos cambiados (`.gga` cubre `*.kt` y `*.kts`). Si GGA falla, **no se commitea** y nunca se usa `--no-verify`.
+
 ## Enfoque del proyecto
 
 - El **MVP incluye TODAS las funcionalidades del README**, sin excepciones ni aplazamientos al post-MVP. Las entregas E1–E7 organizan la implementación; no recortan alcance. El plan de entregas y su criterio de cierre están registrados en `odd/tasks/mvp-copernicotv.md` (§8 y §9). El documento de funcionalidad del MVP (seguimiento por tarea) se publica en `odd/tasks/mvp-copernicotv.md`; su existencia no aprueba U0 ni inicia E1. La ruta `odd/tasks/` se crea con este documento. La **evidencia de validaciones físicas** (CI, emulador, dispositivo, documental, pendiente) se consolida en `docs/evidence/validaciones-fisicas.md` (F-01..F-11), fuente primaria de ese estado; el roadmap vigente vive en `odd/tasks/e7-t13-integracion-reconciliacion.md` (§Roadmap).
 
-## Entorno (Termux)
+## Entorno local y CI
 
-- Sí corre local: `./gradlew :core:test` (JVM, tests de dominio) si el entorno lo permite, verificado en el bootstrap de E1 (ADR-0005). No se asume Gradle/JDK/Robolectric funcionando hasta verificarlo.
-- No corre local: ensamblar APK, instrumented tests, builds de `:app`. La compilación de APK y las pruebas instrumentadas (móvil + Android TV) ocurren **exclusivamente en GitHub Actions** (ADR-0005).
-- La imagen de emulador Android TV se verifica con un workflow de prueba antes de fijar la configuración definitiva en CI.
+- **Local (flujo normal)**: `./gradlew :core:test`, `:app:testDebugUnitTest`, `:app:assembleDebug`, `ktlintCheck`, `detekt` y pruebas instrumentadas con `:app:connectedDebugAndroidTest` sobre el emulador local (móvil).
+- **GitHub Actions (verificación final del PR)**: jobs `jvm-tests`, `static-analysis`, `apk`, `instrumented-mobile` e `instrumented-tv`; todos los checks obligatorios deben quedar en verde antes de integrar (ADR-0005).
+- Las limitaciones históricas de Termux (AAPT2 x86_64, sin SDK local, `:app` solo en CI) ya no rigen: el entorno actual es Windows + Android Studio con SDK local.
+- En un teléfono físico o dispositivo personal no se instala, desinstala ni modifica nada sin autorización explícita. El emulador local es el destino normal de las pruebas instrumentadas.
+- La imagen de emulador Android TV se verifica con un workflow de prueba antes de fijar la configuración definitiva en CI; si no hay emulador TV local, las pruebas TV se ejecutan en CI y se documenta la limitación.
 
 ## Arquitectura
 
@@ -80,6 +89,7 @@ Repo single-context: `GLOSSARY.md` en la raíz + `docs/adr/`. Ver `docs/agents/d
 
 ## Verificación
 
+- Validación local normal antes de pushear: build debug, tests JVM, estática e instrumentadas en emulador local; CI es la verificación final del PR.
 - CI separada en jobs: `jvm-tests` (incluido Robolectric cuando aplique), `static-analysis` (ktlint + detekt), `apk` (assembleDebug publicado como artifact), `instrumented-mobile` y `instrumented-tv` (emuladores).
 - Los canarios de la suite instrumentada verifican interacciones significativas, no solo que la app arranca.
 - Compilar nunca equivale a validar: no se declara comportamiento validado por solo compilarlo.

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.copernicotv.app.data.db.entities.AsociacionEntity
+import java.time.Instant
 
 /**
  * Asociación con el Canal y la generación publicada que la respalda.
@@ -19,6 +20,14 @@ data class CanalConGuia(
     val fuenteGuiaId: Long,
     val generacionId: Long,
     val estado: String,
+)
+
+/** Programa vigente de un Canal, resuelto por lote para las tarjetas (S5). */
+data class ProgramaActualFila(
+    val canalId: Long,
+    val titulo: String,
+    val inicio: Instant,
+    val fin: Instant,
 )
 
 /**
@@ -100,4 +109,33 @@ interface AsociacionDao {
 
     @Query("SELECT COUNT(*) FROM Asociacion")
     suspend fun contar(): Int
+
+    /**
+     * Programa vigente a [ahora] de varios Canales en una sola consulta.
+     *
+     * Solo cuentan Asociaciones confirmadas cuya Fuente de guía tenga
+     * generación publicada; el orden deja primero una fila por Canal para que
+     * la UI deduplique sin consultas adicionales.
+     */
+    @Query(
+        """
+        SELECT a.canalId AS canalId, p.titulo AS titulo, p.inicio AS inicio, p.fin AS fin
+        FROM Asociacion a
+        INNER JOIN FuenteGuia f ON f.id = a.fuenteGuiaId
+        INNER JOIN Programa p
+            ON p.generacionId = f.generacionPublicadaId
+            AND p.fuenteGuiaId = a.fuenteGuiaId
+            AND p.channelIdTexto = a.channelIdTexto
+        WHERE a.canalId IN (:canalIds)
+          AND a.estado = 'confirmada'
+          AND f.generacionPublicadaId IS NOT NULL
+          AND p.inicio <= :ahora
+          AND p.fin > :ahora
+        ORDER BY a.canalId, a.fuenteGuiaId, p.id
+        """,
+    )
+    suspend fun programasActuales(
+        canalIds: List<Long>,
+        ahora: Instant,
+    ): List<ProgramaActualFila>
 }

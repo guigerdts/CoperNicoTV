@@ -1,8 +1,5 @@
 package com.copernicotv.app.ui
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,29 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,31 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import com.copernicotv.app.R
 import com.copernicotv.app.data.CanalBusqueda
@@ -174,9 +141,6 @@ const val TAG_CARGANDO = "cargando-catalogo"
 
 /** Etiqueta de la lista de resultados del catálogo. */
 const val TAG_RESULTADOS = "resultados-catalogo"
-
-/** Altura mínima (dp) que conserva la lista de resultados en pantallas bajas. */
-private const val ALTO_MINIMO_RESULTADOS_DP = 96
 
 /** Etiqueta del mensaje de error de una acción CRUD. */
 const val TAG_ERROR_ACCION = "error-accion"
@@ -403,12 +367,13 @@ data class CatalogoAcciones(
 )
 
 /**
- * Pantalla del catálogo: importar, buscar, filtrar, gestionar Listas y Canales
- * y reordenar Apariencias con D-pad o toque.
+ * Pantalla de inicio: pestañas Canales, Favoritos y Ajustes.
  *
- * Cada resultado es un único nodo enfocable para que el recorrido con D-pad sea
- * predecible: `Arriba`/`Abajo` mueven entre Canales y `Centro` abre las acciones.
+ * Los resultados son tarjetas enfocables: `Centro` o toque reproduce directo y
+ * la pulsación larga, el botón `⋯` o la tecla Menú abren las acciones. Todas
+ * las acciones de listas y ajustes viven en la pestaña Ajustes.
  */
+@Suppress("LongParameterList")
 @Composable
 fun CatalogoScreen(
     estado: CatalogoUiState,
@@ -422,120 +387,53 @@ fun CatalogoScreen(
     resultados: LazyPagingItems<CanalBusqueda>,
     tema: TemaUi,
     acciones: CatalogoAcciones,
+    pestana: PestanaInicio = PestanaInicio.CANALES,
+    esTv: Boolean = false,
+    logoSolicitado: suspend (Long) -> ByteArray? = { null },
+    canalEnFoco: Long? = null,
+    estadoCuadricula: LazyGridState = rememberLazyGridState(),
+    onAbrirConexiones: () -> Unit = {},
+    onAbrirGuias: () -> Unit = {},
+    onAbrirOta: () -> Unit = {},
 ) {
     var dialogo by remember { mutableStateOf<DialogoCatalogo?>(null) }
     val listaActiva = listas.firstOrNull { it.activa }
-    val focoInicial = remember { FocusRequester() }
-    val focoPrimerCanal = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focoInicial.requestFocus() }
-    val hayFiltros = hayFiltrosActivos(criterios)
-    // E7-T3: la rama de layout sigue los breakpoints de ancho de Material en
-    // vez de comparar ancho y alto de la pantalla.
-    val horizontal = anchoVentana != WindowWidthSizeClass.Compact
 
     Surface(
-        modifier =
-            Modifier
-                // E7-T3 (edge-to-edge): el contenido respeta las barras del
-                // sistema pero no consume el teclado: descontarlo colapsaría
-                // el catálogo y superpondría controles con la lista; el campo
-                // de búsqueda ya queda visible sobre el teclado.
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
-                    ),
-                )
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+        modifier = Modifier.fillMaxSize(),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        if (horizontal) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .width(420.dp)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Controles(
-                        estado = estado,
-                        criterios = criterios,
-                        opciones = opciones,
-                        listas = listas,
-                        listaActiva = listaActiva,
-                        recientes = recientes,
-                        acciones = acciones,
-                        tema = tema,
-                        focoInicial = focoInicial,
-                        focoPrimerCanal = focoPrimerCanal,
-                        onDialogo = { dialogo = it },
-                    )
-                }
-                Resultados(
-                    modo = criterios.modo,
-                    resultados = resultados,
-                    hayFiltros = hayFiltros,
-                    focoPrimerCanal = focoPrimerCanal,
-                    onCanal = { canal -> dialogo = DialogoCatalogo.AccionesCanal(canal) },
-                    onReintentar = { resultados.retry() },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
+        if (pestana == PestanaInicio.AJUSTES) {
+            AjustesHub(
+                estado = estado,
+                listas = listas,
+                tema = tema,
+                acciones = acciones,
+                onDialogo = { dialogo = it },
+                onAbrirConexiones = onAbrirConexiones,
+                onAbrirGuias = onAbrirGuias,
+                onAbrirOta = onAbrirOta,
+            )
         } else {
-            // En pantallas bajas los controles se acotan y hacen scroll; el tope
-            // descuenta solo las barras del sistema (el padding raíz no consume
-            // el teclado, y descontarlo colapsaría los controles sobre la lista).
-            val altoMaximoControles =
-                with(LocalDensity.current) {
-                    val insets =
-                        (WindowInsets.systemBars.getTop(this) + WindowInsets.systemBars.getBottom(this)).toDp()
-                    (
-                        LocalConfiguration.current.screenHeightDp.dp - insets - 48.dp -
-                            ALTO_MINIMO_RESULTADOS_DP.dp - 12.dp
-                    ).coerceAtLeast(0.dp)
-                }
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val desplazamientoControles = rememberScrollState()
-                Column(
-                    modifier =
-                        Modifier
-                            .heightIn(max = altoMaximoControles)
-                            .verticalScroll(desplazamientoControles),
-                ) {
-                    Controles(
-                        estado = estado,
-                        criterios = criterios,
-                        opciones = opciones,
-                        listas = listas,
-                        listaActiva = listaActiva,
-                        recientes = recientes,
-                        acciones = acciones,
-                        tema = tema,
-                        focoInicial = focoInicial,
-                        focoPrimerCanal = null,
-                        onDialogo = { dialogo = it },
-                    )
-                }
-                IndicadorDesplazamiento(desplazamientoControles)
-                Resultados(
-                    modo = criterios.modo,
-                    resultados = resultados,
-                    hayFiltros = hayFiltros,
-                    focoPrimerCanal = null,
-                    onCanal = { canal -> dialogo = DialogoCatalogo.AccionesCanal(canal) },
-                    onReintentar = { resultados.retry() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            InicioCanales(
+                pestana = pestana,
+                estado = estado,
+                anchoVentana = anchoVentana,
+                criterios = criterios,
+                opciones = opciones,
+                listaActiva = listaActiva,
+                recientes = recientes,
+                resultados = resultados,
+                esTv = esTv,
+                logoSolicitado = logoSolicitado,
+                canalEnFoco = canalEnFoco,
+                estadoCuadricula = estadoCuadricula,
+                acciones = acciones,
+                onDialogo = { dialogo = it },
+                onReproducir = { canal -> acciones.onReproducir(canal.id) },
+                onAcciones = { canal -> dialogo = DialogoCatalogo.AccionesCanal(canal) },
+            )
         }
     }
 
@@ -585,252 +483,31 @@ private fun DialogosCatalogo(
 }
 
 /** True si hay algún criterio de búsqueda activo. */
-private fun hayFiltrosActivos(criterios: CriteriosBusqueda): Boolean =
+internal fun hayFiltrosActivos(criterios: CriteriosBusqueda): Boolean =
     criterios.texto.isNotEmpty() ||
         criterios.grupoId != null ||
         criterios.pais != null ||
         criterios.soloFavoritos ||
         criterios.mostrarOcultos
 
-private fun hayCriteriosParaLimpiar(criterios: CriteriosBusqueda): Boolean =
+internal fun hayCriteriosParaLimpiar(criterios: CriteriosBusqueda): Boolean =
     criterios.texto.isNotEmpty() ||
         criterios.grupoId != null ||
         criterios.pais != null ||
         criterios.soloFavoritos
 
-/** Fila de accesos del catálogo y del toggle de tema (S43, E7-T4). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FilaControles(
-    acciones: CatalogoAcciones,
-    tema: TemaUi,
-    onDialogo: (DialogoCatalogo) -> Unit,
-) {
-    // H-02/H-03: con `font_scale` 2.0 una fila con scroll horizontal dejaba
-    // `Ajustes` fuera de la pantalla y sin indicador. Un FlowRow envuelve los
-    // accesos en varias líneas: todo queda visible y alcanzable por D-pad a
-    // cualquier escala, sin depender de un gesto de desplazamiento.
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        TextButton(
-            onClick = { onDialogo(DialogoCatalogo.Colecciones) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_COLECCIONES),
-        ) {
-            Text(stringResource(R.string.catalogo_colecciones))
-        }
-        TextButton(
-            onClick = { onDialogo(DialogoCatalogo.Perfiles) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_PERFILES),
-        ) {
-            Text(stringResource(R.string.catalogo_perfiles))
-        }
-        TextButton(
-            onClick = acciones.onAbrirFuentes,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FUENTES),
-        ) {
-            Text(stringResource(R.string.catalogo_fuentes))
-        }
-        TextButton(
-            onClick = acciones.onAbrirGuia,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_GUIA),
-        ) {
-            Text(stringResource(R.string.catalogo_guia))
-        }
-        TextButton(
-            onClick = acciones.onAbrirAjustes,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_AJUSTES),
-        ) {
-            Text(stringResource(R.string.catalogo_ajustes))
-        }
-        // S43: la etiqueta muestra el tema actual; un toque lo invierte.
-        val etiquetaTema =
-            if (tema == TemaUi.CLARO) {
-                R.string.catalogo_tema_claro
-            } else {
-                R.string.catalogo_tema_oscuro
-            }
-        TextButton(
-            onClick = acciones.onAlternarTema,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_TEMA),
-        ) {
-            Text(stringResource(etiquetaTema))
-        }
-        // S47: el borrado de Historial y Favoritos vive aquí, con diálogo y
-        // confirmación; cada acción es independiente y conserva la otra.
-        TextButton(
-            onClick = { onDialogo(DialogoCatalogo.Privacidad()) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_PRIVACIDAD),
-        ) {
-            Text(stringResource(R.string.catalogo_privacidad))
-        }
-    }
-}
-
-@Composable
-private fun Controles(
-    estado: CatalogoUiState,
-    criterios: CriteriosBusqueda,
-    opciones: OpcionesCatalogo,
-    listas: List<ListaResumen>,
-    listaActiva: ListaResumen?,
-    recientes: List<HistorialResumen>,
-    acciones: CatalogoAcciones,
-    tema: TemaUi,
-    focoInicial: FocusRequester,
-    focoPrimerCanal: FocusRequester?,
-    onDialogo: (DialogoCatalogo) -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.catalogo_titulo),
-        style = MaterialTheme.typography.headlineMedium,
-    )
-    AccionesImportacion(
-        estado = estado,
-        acciones = acciones,
-        focoInicial = focoInicial,
-        onDialogo = onDialogo,
-    )
-    // Ronda 7 (S49): el informe de la última importación vive fuera del diálogo
-    // de importación; se reabre aquí tras navegar por el catálogo.
-    estado.ultimoInformeImportacion?.let {
-        TextButton(
-            onClick = { onDialogo(DialogoCatalogo.InformeImportacion) },
-            modifier = Modifier.testTag(TAG_INFORME_IMPORTACION),
-        ) {
-            Text(stringResource(R.string.catalogo_informe_ultima_importacion))
-        }
-    }
-    SelectorLista(
-        listas = listas,
-        listaActiva = listaActiva,
-        onSeleccionar = acciones.onSeleccionarLista,
-        onNueva = { onDialogo(DialogoCatalogo.NuevaLista) },
-        onRenombrar = {
-            listaActiva?.let { onDialogo(DialogoCatalogo.RenombrarLista(it)) }
-        },
-        onEliminar = {
-            listaActiva?.let { onDialogo(DialogoCatalogo.EliminarLista(it)) }
-        },
-    )
-    AccionActualizar(estado, listaActiva, acciones)
-    AccesoRapido(
-        recientes = recientes,
-        onCanal = { reciente -> onDialogo(DialogoCatalogo.AccionesCanal(reciente.aCanalBusqueda())) },
-    )
-    FilaControles(acciones = acciones, tema = tema, onDialogo = onDialogo)
-    estado.mensaje?.let { codigo ->
-        Text(
-            text = stringResource(R.string.catalogo_error, codigo),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-    estado.mensajeAccion?.let { codigo ->
-        Text(
-            text = stringResource(R.string.catalogo_accion_error, codigo),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.testTag(TAG_ERROR_ACCION),
-        )
-    }
-    // En TV el campo de una línea consume D-pad Abajo/Arriba y atrapa el
-    // foco: la intercepción en preview mueve el foco a destino antes de que
-    // el campo trate la tecla como edición de texto.
-    val manejadorFoco = LocalFocusManager.current
-    OutlinedTextField(
-        value = criterios.texto,
-        onValueChange = acciones.onTexto,
-        label = { Text(stringResource(R.string.catalogo_buscar)) },
-        singleLine = true,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .onPreviewKeyEvent { evento ->
-                    evento.type == KeyEventType.KeyUp &&
-                        when (evento.key) {
-                            Key.DirectionDown -> manejadorFoco.moveFocus(FocusDirection.Down)
-                            Key.DirectionUp -> manejadorFoco.moveFocus(FocusDirection.Up)
-                            else -> false
-                        }
-                }
-                .testTag(TAG_BUSCAR),
-    )
-    if (hayCriteriosParaLimpiar(criterios)) {
-        TextButton(
-            onClick = acciones.onLimpiar,
-            modifier = Modifier.testTag(TAG_LIMPIAR),
-        ) {
-            Text(stringResource(R.string.catalogo_limpiar))
-        }
-    }
-    FiltrosYOrden(
-        criterios = criterios,
-        grupos = opciones.grupos,
-        paises = opciones.paises,
-        onGrupo = acciones.onGrupo,
-        onPais = acciones.onPais,
-        onFavoritos = acciones.onFavoritos,
-        onMostrarOcultos = acciones.onMostrarOcultos,
-        onModo = acciones.onModo,
-        onDireccion = acciones.onDireccion,
-    )
-    BotonNuevoCanal(
-        listaActiva = listaActiva,
-        focoPrimerCanal = focoPrimerCanal,
-        onDialogo = onDialogo,
-    )
-}
-
-/** Botón de alta de canal; en TV de dos paneles baja a la lista de canales. */
-@Composable
-private fun BotonNuevoCanal(
-    listaActiva: ListaResumen?,
-    focoPrimerCanal: FocusRequester?,
-    onDialogo: (DialogoCatalogo) -> Unit,
-) {
-    Button(
-        onClick = { onDialogo(DialogoCatalogo.NuevoCanal) },
-        enabled = listaActiva != null,
-        modifier =
-            Modifier
-                // En TV de dos paneles el Abajo desde el último control debe
-                // entrar a la lista de canales: la búsqueda direccional no
-                // cruza al panel derecho porque sus elementos no quedan
-                // debajo, así que el destino se declara explícito.
-                .then(
-                    if (focoPrimerCanal == null) {
-                        Modifier
-                    } else {
-                        Modifier.focusProperties { down = focoPrimerCanal }
-                    },
-                )
-                // DC-11: en material3 1.3 la enforcement del mínimo táctil de
-                // 48 dp está desactivada por defecto; el Button queda en 40 dp
-                // si no se declara explícito.
-                .heightIn(min = 48.dp)
-                .testTag(TAG_NUEVO_CANAL),
-    ) {
-        Text(stringResource(R.string.catalogo_nuevo_canal))
-    }
-}
-
 /** Alta de Fuente por documento SAF, URL o fixtures de prueba. */
 @Composable
-private fun AccionesImportacion(
+internal fun AccionesImportacion(
     estado: CatalogoUiState,
     acciones: CatalogoAcciones,
-    focoInicial: FocusRequester,
     onDialogo: (DialogoCatalogo) -> Unit,
 ) {
     val habilitado = !estado.importando && !estado.actualizando
     Button(
         onClick = acciones.onAbrirDocumento,
         enabled = habilitado,
-        modifier =
-            Modifier
-                .focusRequester(focoInicial)
-                .testTag(TAG_ABRIR_DOCUMENTO),
+        modifier = Modifier.testTag(TAG_ABRIR_DOCUMENTO),
     ) {
         Text(stringResource(R.string.catalogo_abrir_documento))
     }
@@ -863,7 +540,7 @@ private fun AccionesImportacion(
  * disparador que lo produce.
  */
 @Composable
-private fun AccionActualizar(
+internal fun AccionActualizar(
     estado: CatalogoUiState,
     listaActiva: ListaResumen?,
     acciones: CatalogoAcciones,
@@ -907,7 +584,7 @@ private fun AccionActualizar(
  * sin nombre se presenta como «Sin nombre» (S14).
  */
 @Composable
-private fun AccesoRapido(
+internal fun AccesoRapido(
     recientes: List<HistorialResumen>,
     onCanal: (HistorialResumen) -> Unit,
 ) {
@@ -937,7 +614,7 @@ private fun AccesoRapido(
 }
 
 /** Adapta una entrada del Historial al modelo que consume el diálogo de acciones. */
-private fun HistorialResumen.aCanalBusqueda(): CanalBusqueda =
+internal fun HistorialResumen.aCanalBusqueda(): CanalBusqueda =
     CanalBusqueda(
         id = canalId,
         nombre = nombre,
@@ -1112,7 +789,7 @@ private fun DialogoCatalogoActivo(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SelectorLista(
+internal fun SelectorLista(
     listas: List<ListaResumen>,
     listaActiva: ListaResumen?,
     onSeleccionar: (Long) -> Unit,
@@ -1172,204 +849,6 @@ private fun SelectorLista(
             modifier = Modifier.testTag(TAG_ELIMINAR_LISTA),
         ) {
             Text(stringResource(R.string.catalogo_eliminar_lista))
-        }
-    }
-}
-
-@Composable
-private fun Resultados(
-    modo: ModoOrden,
-    resultados: LazyPagingItems<CanalBusqueda>,
-    hayFiltros: Boolean,
-    focoPrimerCanal: FocusRequester?,
-    onCanal: (CanalBusqueda) -> Unit,
-    onReintentar: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val refresco = resultados.loadState.refresh
-    when {
-        refresco is LoadState.Loading && resultados.itemCount == 0 -> {
-            LinearProgressIndicator(
-                modifier = modifier.fillMaxWidth().testTag(TAG_CARGANDO),
-            )
-        }
-        refresco is LoadState.Error && resultados.itemCount == 0 -> {
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.catalogo_error_carga),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.testTag(TAG_ERROR_CARGA),
-                )
-                TextButton(
-                    onClick = onReintentar,
-                    modifier = Modifier.testTag(TAG_REINTENTAR),
-                ) {
-                    Text(stringResource(R.string.catalogo_reintentar))
-                }
-            }
-        }
-        resultados.itemCount == 0 -> {
-            Text(
-                text =
-                    stringResource(
-                        if (hayFiltros) R.string.catalogo_sin_resultados else R.string.catalogo_vacio,
-                    ),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier =
-                    modifier.testTag(
-                        if (hayFiltros) TAG_SIN_RESULTADOS else TAG_CATALOGO_VACIO,
-                    ),
-            )
-        }
-        else -> {
-            LazyColumn(
-                modifier = modifier.fillMaxWidth().testTag(TAG_RESULTADOS),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(
-                    count = resultados.itemCount,
-                    key = { indice -> resultados.peek(indice)?.id ?: "indice-$indice" },
-                ) { indice ->
-                    val canal = resultados[indice]
-                    if (canal != null) {
-                        CabeceraGrupoSiCorresponde(
-                            modo = modo,
-                            indice = indice,
-                            canal = canal,
-                            anterior = resultados.peek((indice - 1).coerceAtLeast(0)),
-                        )
-                        CanalFila(
-                            canal = canal,
-                            indice = indice,
-                            focoSolicitado = if (indice == 0) focoPrimerCanal else null,
-                            alSeleccionar = { onCanal(canal) },
-                        )
-                    }
-                }
-                if (resultados.loadState.append is LoadState.Loading) {
-                    item {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CabeceraGrupoSiCorresponde(
-    modo: ModoOrden,
-    indice: Int,
-    canal: CanalBusqueda,
-    anterior: CanalBusqueda?,
-) {
-    if (modo == ModoOrden.GRUPO &&
-        (indice == 0 || anterior?.grupoNombre != canal.grupoNombre)
-    ) {
-        CabeceraGrupo(canal.grupoNombre)
-    }
-}
-
-@Composable
-private fun CabeceraGrupo(grupoNombre: String?) {
-    val texto = grupoNombre ?: stringResource(R.string.catalogo_sin_grupo)
-    Text(
-        text = texto,
-        style = MaterialTheme.typography.titleSmall,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .testTag(PREFIJO_TAG_SECCION_GRUPO + (grupoNombre ?: "sin-grupo")),
-    )
-}
-
-@Composable
-private fun CanalFila(
-    canal: CanalBusqueda,
-    indice: Int,
-    focoSolicitado: FocusRequester?,
-    alSeleccionar: () -> Unit,
-) {
-    var enfocado by remember { mutableStateOf(false) }
-    val nombre = canal.nombre ?: stringResource(R.string.catalogo_sin_nombre)
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                // DC-11: el área de foco en TV mide al menos 56 × 56 dp.
-                .heightIn(min = 56.dp)
-                .then(
-                    if (focoSolicitado == null) {
-                        Modifier
-                    } else {
-                        Modifier.focusRequester(focoSolicitado)
-                    },
-                )
-                .onFocusChanged { enfocado = it.isFocused }
-                .onKeyEvent { evento ->
-                    if (evento.type == KeyEventType.KeyUp &&
-                        (evento.key == Key.DirectionCenter || evento.key == Key.Enter)
-                    ) {
-                        alSeleccionar()
-                        true
-                    } else {
-                        false
-                    }
-                }
-                .focusable()
-                .pointerInput(alSeleccionar) {
-                    detectTapGestures { alSeleccionar() }
-                }
-                .border(
-                    width = if (enfocado) 2.dp else 1.dp,
-                    color =
-                        if (enfocado) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    shape = RoundedCornerShape(8.dp),
-                )
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .testTag(PREFIJO_TAG_CANAL + indice)
-                .semantics(mergeDescendants = true) {
-                    contentDescription =
-                        if (canal.esFavorito) {
-                            "$nombre, favorito"
-                        } else {
-                            nombre
-                        }
-                    onClick(label = null) {
-                        alSeleccionar()
-                        true
-                    }
-                },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = nombre,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            // DC-11: el relleno vertical lleva la altura natural de la fila
-            // por encima del mínimo de 56 dp sin depender de la coerción de
-            // heightIn en el emulador.
-            modifier = Modifier.weight(1f).padding(vertical = 16.dp),
-        )
-        if (canal.esFavorito) {
-            Text(
-                text = "★",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 8.dp).clearAndSetSemantics {},
-            )
-        }
-        if (canal.estaOculto) {
-            Text(
-                text = stringResource(R.string.catalogo_oculto),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(start = 8.dp),
-            )
         }
     }
 }
@@ -2072,7 +1551,7 @@ private fun DialogoAccionesCanal(
 }
 
 /** Diálogo abierto en la pantalla de catálogo. */
-private sealed interface DialogoCatalogo {
+internal sealed interface DialogoCatalogo {
     data object NuevaLista : DialogoCatalogo
 
     data class RenombrarLista(val lista: ListaResumen) : DialogoCatalogo

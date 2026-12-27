@@ -185,10 +185,20 @@ interface CanalDao {
           AND (:texto = '' OR c.nombre LIKE :patron ESCAPE '!')
           AND (:grupoId IS NULL OR a.grupoId = :grupoId)
           AND (
-              :pais IS NULL OR instr(
+              :pais IS NULL
+              OR instr(
                   lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
                   char(10) || 'tvg-country=' || lower(:pais) || char(10)
               ) > 0
+              OR (
+                  instr(
+                      lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
+                      char(10) || 'tvg-country='
+                  ) = 0
+                  AND a.groupTitle IS NOT NULL
+                  AND instr(a.groupTitle, '|') > 0
+                  AND trim(substr(a.groupTitle, 1, instr(a.groupTitle, '|') - 1)) IN (:prefijosDerivados)
+              )
           )
           AND (:soloFavoritos = 0 OR EXISTS(
               SELECT 1 FROM Favorito f2 WHERE f2.canalId = c.id
@@ -212,6 +222,7 @@ interface CanalDao {
         pais: String?,
         soloFavoritos: Boolean,
         incluirOcultos: Boolean,
+        prefijosDerivados: List<String>,
     ): PagingSource<Int, CanalBusqueda>
 
     /**
@@ -265,10 +276,20 @@ interface CanalDao {
           AND (:texto = '' OR c.nombre LIKE :patron ESCAPE '!')
           AND (:grupoId IS NULL OR a.grupoId = :grupoId)
           AND (
-              :pais IS NULL OR instr(
+              :pais IS NULL
+              OR instr(
                   lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
                   char(10) || 'tvg-country=' || lower(:pais) || char(10)
               ) > 0
+              OR (
+                  instr(
+                      lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
+                      char(10) || 'tvg-country='
+                  ) = 0
+                  AND a.groupTitle IS NOT NULL
+                  AND instr(a.groupTitle, '|') > 0
+                  AND trim(substr(a.groupTitle, 1, instr(a.groupTitle, '|') - 1)) IN (:prefijosDerivados)
+              )
           )
           AND (:soloFavoritos = 0 OR EXISTS(
               SELECT 1 FROM Favorito f2 WHERE f2.canalId = c.id
@@ -292,6 +313,7 @@ interface CanalDao {
         pais: String?,
         soloFavoritos: Boolean,
         incluirOcultos: Boolean,
+        prefijosDerivados: List<String>,
     ): List<CanalBusqueda>
 
     /**
@@ -313,4 +335,30 @@ interface CanalDao {
         """,
     )
     fun atributosExtraDeListaActiva(): Flow<List<String>>
+
+    /**
+     * `group-title` distintos de los Canales de la Lista activa que no
+     * declaran `tvg-country`; de aquí sale el país derivado del formato
+     * "País | Categoría".
+     */
+    @Query(
+        """
+        SELECT DISTINCT a.groupTitle
+        FROM Apariencia a
+        INNER JOIN Canal c ON c.id = a.canalId
+        WHERE a.listaId = (
+            SELECT id FROM Lista WHERE estado = 'activa' ORDER BY id DESC LIMIT 1
+        )
+          AND a.groupTitle IS NOT NULL
+          AND instr(
+              lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
+              char(10) || 'tvg-country='
+          ) = 0
+        """,
+    )
+    fun groupTitlesDeListaActiva(): Flow<List<String>>
+
+    /** Logo cifrado de un Canal para decodificarlo bajo demanda en la UI. */
+    @Query("SELECT logoUrlCifrada FROM Canal WHERE id = :id")
+    suspend fun logoCifrado(id: Long): ByteArray?
 }

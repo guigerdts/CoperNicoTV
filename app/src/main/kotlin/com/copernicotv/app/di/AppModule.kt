@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.copernicotv.app.crypto.ClavesApp
 import com.copernicotv.app.crypto.ClavesDatos
 import com.copernicotv.app.crypto.ClavesKeystore
+import com.copernicotv.app.data.BusquedaCatalogoRepositorio
+import com.copernicotv.app.data.CargadorLogo
 import com.copernicotv.app.data.IndiceHmacRepositorio
 import com.copernicotv.app.data.SondaConexion
 import com.copernicotv.app.data.TiemposHttp
@@ -37,6 +39,8 @@ import com.copernicotv.app.data.db.dao.OcultacionCanalDao
 import com.copernicotv.app.data.db.dao.OcultacionGrupoDao
 import com.copernicotv.app.data.db.dao.PerfilDao
 import com.copernicotv.app.data.db.dao.ReconstruccionHmacDao
+import com.copernicotv.app.data.descargarLogoHttp
+import com.copernicotv.app.data.descifrarUrlLogo
 import com.copernicotv.app.data.politicaCleartextPermitida
 import com.copernicotv.core.epg.PoliticaReintentoGuia
 import com.copernicotv.core.identity.CaseFolder
@@ -164,6 +168,27 @@ object AppModule {
     @Provides
     @Singleton
     fun sondaConexion(verificaCleartext: VerificacionCleartext): SondaConexion = SondaConexion(verificaCleartext = verificaCleartext)
+
+    /** S4/S5: logos del catálogo descifrados y descargados bajo demanda. */
+    @Provides
+    @Singleton
+    fun cargadorLogo(
+        db: AppDatabase,
+        claves: ClavesApp,
+        clavesDatos: ClavesDatos,
+    ): CargadorLogo =
+        CargadorLogo(
+            leerLogo = { canalId -> db.canalDao().logoCifrado(canalId) },
+            descifrarUrl = { cifrado -> descifrarUrlLogo(cifrado, claves, clavesDatos) },
+            descargar = { url -> descargarLogoHttp(url) },
+        )
+
+    @Provides
+    @Singleton
+    fun busquedaCatalogoRepositorio(
+        db: AppDatabase,
+        cargadorLogo: CargadorLogo,
+    ): BusquedaCatalogoRepositorio = BusquedaCatalogoRepositorio(db, cargadorLogo)
 
     @Provides
     @Singleton

@@ -27,7 +27,7 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 - T1 · S1/S2 · inline · hecho (L2) · Diagnosticar EPG con datos reales del emulador sin exponer URL; identificar causa raíz.
 - T2 · S1/S2/S9 · inline · hecho (L3) · Corregir asociación automática de coincidencias inequívocas por `tvg-id`, reparar propuestas heurísticas heredadas, mensajes claros en español y recarga de la pantalla Guía al entrar; tests JVM con XMLTV de ejemplo.
 - T3 · S3 · hecho (L4) · Tokens de tema oscuro/claro y migración de pantallas.
-- T4 · S4/S5 · pendiente (PASO 2) · Inicio, navegación, Ajustes > Mis listas y tarjetas.
+- T4 · S4/S5 · hecho (L5) · Inicio, navegación, Ajustes > Mis listas y tarjetas.
 - T5 · S10 · pendiente (PASO 3, aparte) · Asociaciones por resolver en lote con selección, exactas vs. dudosas, deshacer, transacción y progreso; tests y GGA.
 - T6 · S6 · pendiente (PASO 4) · Guía en cuadrícula horaria con logos, línea roja de ahora, «Ir a ahora» y ficha del programa.
 - T7 · S7 · pendiente (PASO 5) · Controles del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, autoocultado y «Reintentar».
@@ -64,3 +64,16 @@ Pedido del usuario: continuar con PASO 1 (tema oscuro por defecto, claro con los
 - Tests: `PaletaTemaTest` en `:core` (valores aprobados, oscuro por defecto, degradado, panel 70–85 %, contraste AA de ambos temas) y `TemaCoperNicoTest` en `:app` (esquemas M3 y TV, panel translúcido).
 - Verificación local: `:core:test`, `:app:testDebugUnitTest --tests TemaCoperNicoTest`, `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. No se ejecutó la suite instrumentada.
 - Próximo paso: instalar el APK en `emulator-5554`, abrir la app y esperar captura antes de PASO 2 (inicio y tarjetas).
+
+### L5 — PASO 2: inicio y tarjetas (2026-12-27)
+
+Pedido del usuario: «Reproducir directo al tocar o pulsar Centro. Las acciones (favorito, ocultar, editar, colecciones) van en pulsación larga y en un botón ⋯ visible. En TV, también con la tecla Menú. Al volver del reproductor, el foco queda en el canal que estaba viendo. Continúa con el PASO 2.»
+
+- Diseño acordado: barra superior con logo, búsqueda y Ajustes; navegación Canales · Guía · Favoritos · Ajustes (abajo en móvil, lateral en TV); Canales con País y Categoría en una fila y cuadrícula adaptativa de tarjetas; Ajustes como central con Mis listas (Agregar/importar, renombrar, eliminar, actualizar, informe), Fuentes, Conexiones, Guías, Colecciones, Perfiles, Apariencia, Privacidad y Actualizaciones (OTA). Lista vacía muestra «Agregar lista».
+- Datos: país derivado de `group-title` con formato `"País | Categoría"` cuando falta `tvg-country` (prefijo antes del primer `|`, solo letras/espacios/punto y longitud ≥ 3; paridad con GLOB de SQLite); filtro de país por `tvg-country` o derivado; tarjetas con logo descifrado bajo demanda y programa actual por página sin N+1; `CatalogoViewModel` conserva su constructor.
+- Interacción: toque o Centro reproduce directo; pulsación larga, botón ⋯ visible o tecla Menú en TV abre acciones; al volver del reproductor el foco queda en el canal visto.
+- Implementado: `PaisDerivado` en `:core` (derivación, prefijos válidos y SQL sin `lower()` no ASCII); `CanalDao`/`AsociacionDao` con país derivado, logos cifrados y programas actuales por lote; `BusquedaCatalogoRepositorio` con filtro de país en Kotlin + SQL y enriquecido paginado; `CargadorLogo` con caché LRU, descifrado AES y descarga HTTP acotada; proveedores en `AppModule`.
+- UI: `PestanaInicio` + `ShellInicio` (barra superior con logo, búsqueda y Ajustes; navegación inferior en móvil y lateral en TV); `InicioCanales` con filtros País/Categoría en una fila, acceso rápido de historial, estados de carga/error/vacío y cuadrícula adaptativa 2–3 móvil / 4–6 TV; `TarjetaCanal` con logo perezoso o iniciales sobre degradado, nombre, programa actual, barra roja de progreso, foco azul con borde/brillo/escala 1.05, «⋯» visible de 48 dp y pulsación larga; `AjustesHub` agrupa Mis listas (selector, importación, actualizar, informe, nuevo canal), Fuentes/Conexiones/Guías, Colecciones/Perfiles/Privacidad, Apariencia y Actualizaciones; `MainActivity` enlaza pestañas, guía embebida, pantallas secundarias y conserva la posición de la cuadrícula y el foco del canal al volver del reproductor.
+- Tests: `PaisDerivadoTest` (6 en `:core`), `PaisDerivadoCatalogoTest`, `ProgramaActualCatalogoTest` (5), `CargadorLogoTest` (4), `InicioFormatoTest` (5) y `BusquedaCatalogoPersistenciaTest` en verde; `TemaCoperNicoTest` sigue en verde.
+- Verificación local: `:core:test`, `:app:testDebugUnitTest` focalizado (`InicioFormatoTest`, `PaisDerivadoCatalogoTest`, `BusquedaCatalogoPersistenciaTest`, `ProgramaActualCatalogoTest`, `CargadorLogoTest`, `TemaCoperNicoTest`), `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. No se ejecutó la suite instrumentada.
+- Próximo paso: instalar el APK en `emulator-5554`, abrir la app y esperar captura antes de PASO 3 (Asociaciones por resolver).

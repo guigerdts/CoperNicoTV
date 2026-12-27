@@ -189,6 +189,7 @@ class BusquedaCatalogoPersistenciaTest {
                     pais = "CO",
                     soloFavoritos = false,
                     incluirOcultos = false,
+                    prefijosDerivados = emptyList(),
                 )
             assertEquals(ENTRADAS / 100, todosCo.size)
             assertEquals(idsCanal42(), todosCo.map { it.id })
@@ -213,6 +214,7 @@ class BusquedaCatalogoPersistenciaTest {
                 pais = pais,
                 soloFavoritos = soloFavoritos,
                 incluirOcultos = incluirOcultos,
+                prefijosDerivados = emptyList(),
             )
         val parametros =
             PagingSource.LoadParams.Refresh<Int>(

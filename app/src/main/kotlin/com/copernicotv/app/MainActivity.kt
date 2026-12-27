@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -40,7 +42,9 @@ import com.copernicotv.app.ui.GuiasAdministracionScreen
 import com.copernicotv.app.ui.GuiasAdministracionViewModel
 import com.copernicotv.app.ui.OpcionesCatalogo
 import com.copernicotv.app.ui.PerfilesUiState
+import com.copernicotv.app.ui.PestanaInicio
 import com.copernicotv.app.ui.ReproductorScreen
+import com.copernicotv.app.ui.ShellInicio
 import com.copernicotv.app.ui.recordarEsTv
 import com.copernicotv.core.tema.TemaUi
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,7 +52,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pantallas de la actividad única. */
-private enum class Pantalla { CATALOGO, FUENTES, CONEXIONES, GUIA, GUIAS, AJUSTES, REPRODUCTOR }
+private enum class Pantalla { INICIO, FUENTES, CONEXIONES, GUIAS, OTA, REPRODUCTOR }
 
 /** Única actividad del canario de E1-C. */
 @AndroidEntryPoint
@@ -86,19 +90,35 @@ class MainActivity : ComponentActivity() {
                 // (breakpoints de Material), no por orientación de la pantalla.
                 val tamanosVentana = calculateWindowSizeClass(this)
                 val anchoVentana = tamanosVentana.widthSizeClass
-                var pantalla by rememberSaveable { mutableStateOf(Pantalla.CATALOGO) }
+                var pantalla by rememberSaveable { mutableStateOf(Pantalla.INICIO) }
+                var pestana by rememberSaveable { mutableStateOf(PestanaInicio.CANALES) }
+                var volverConexiones by rememberSaveable { mutableStateOf(Pantalla.INICIO) }
                 var canalReproduciendo by rememberSaveable { mutableStateOf(-1L) }
+                var canalEnFoco by rememberSaveable { mutableStateOf(-1L) }
+                // La posición de la cuadrícula sobrevive al reproductor para
+                // que al volver el canal visto siga visible y reciba el foco.
+                val estadoCuadricula = rememberLazyGridState()
+                LaunchedEffect(pestana) { estadoCuadricula.scrollToItem(0) }
                 when (pantalla) {
-                    Pantalla.CATALOGO ->
-                        PantallaCatalogo(
+                    Pantalla.INICIO ->
+                        PantallaInicio(
                             anchoVentana = anchoVentana,
                             tema = tema,
+                            pestana = pestana,
+                            onPestana = { pestana = it },
                             onAlternarTema = { alcance.launch { preferenciasTema.alternar() } },
                             onAbrirFuentes = { pantalla = Pantalla.FUENTES },
-                            onAbrirGuia = { pantalla = Pantalla.GUIA },
-                            onAbrirAjustes = { pantalla = Pantalla.AJUSTES },
+                            onAbrirConexiones = {
+                                volverConexiones = Pantalla.INICIO
+                                pantalla = Pantalla.CONEXIONES
+                            },
+                            onAbrirGuias = { pantalla = Pantalla.GUIAS },
+                            onAbrirOta = { pantalla = Pantalla.OTA },
+                            canalEnFoco = canalEnFoco.takeIf { it >= 0 },
+                            estadoCuadricula = estadoCuadricula,
                             onAbrirReproductor = { canalId ->
                                 canalReproduciendo = canalId
+                                canalEnFoco = canalId
                                 pantalla = Pantalla.REPRODUCTOR
                             },
                         )
@@ -108,8 +128,11 @@ class MainActivity : ComponentActivity() {
                         FuentesScreen(
                             estado = fuentesEstado,
                             onActualizar = fuentesViewModel::actualizar,
-                            onAbrirConexiones = { pantalla = Pantalla.CONEXIONES },
-                            onVolver = { pantalla = Pantalla.CATALOGO },
+                            onAbrirConexiones = {
+                                volverConexiones = Pantalla.FUENTES
+                                pantalla = Pantalla.CONEXIONES
+                            },
+                            onVolver = { pantalla = Pantalla.INICIO },
                         )
                     }
                     Pantalla.CONEXIONES -> {
@@ -117,7 +140,7 @@ class MainActivity : ComponentActivity() {
                         val conexionesEstado by conexionesViewModel.estado.collectAsStateWithLifecycle()
                         ConexionesScreen(
                             estado = conexionesEstado,
-                            onVolver = { pantalla = Pantalla.FUENTES },
+                            onVolver = { pantalla = volverConexiones },
                             onCrearXtream = conexionesViewModel::crearXtream,
                             onEditarXtream = conexionesViewModel::editarXtream,
                             onCrearM3U = conexionesViewModel::crearM3U,
@@ -132,40 +155,12 @@ class MainActivity : ComponentActivity() {
                             onLimpiarDetalle = conexionesViewModel::limpiarDetalle,
                         )
                     }
-                    Pantalla.GUIA -> {
-                        val guiaViewModel: GuiaViewModel = hiltViewModel()
-                        val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
-                        val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
-                        // El ViewModel sobrevive a la navegación: al volver a
-                        // Guía después de crear o actualizar una fuente hay que
-                        // releer las fuentes y la guía publicada.
-                        LaunchedEffect(Unit) { guiaViewModel.recargar() }
-                        key(programasFlow) {
-                            val programas = programasFlow.collectAsLazyPagingItems()
-                            GuiaScreen(
-                                estado = guiaEstado,
-                                programas = programas,
-                                onSeleccionarFuente = guiaViewModel::seleccionarFuente,
-                                onAbrirCanal = guiaViewModel::abrirCanal,
-                                onVolverAlListado = guiaViewModel::volverAlListado,
-                                onAbrirDetalle = guiaViewModel::abrirDetalle,
-                                onCerrarDetalle = guiaViewModel::cerrarDetalle,
-                                onConfirmarAsociacion = guiaViewModel::confirmarAsociacion,
-                                onEditarAsociacion = guiaViewModel::editarAsociacion,
-                                onRevocarAsociacion = guiaViewModel::revocarAsociacion,
-                                onReintentar = guiaViewModel::recargar,
-                                onBuscarCanales = guiaViewModel::buscarCanales,
-                                onAbrirAdministracion = { pantalla = Pantalla.GUIAS },
-                                onVolver = { pantalla = Pantalla.CATALOGO },
-                            )
-                        }
-                    }
                     Pantalla.GUIAS -> {
                         val guiasViewModel: GuiasAdministracionViewModel = hiltViewModel()
                         val guiasEstado by guiasViewModel.estado.collectAsStateWithLifecycle()
                         GuiasAdministracionScreen(
                             estado = guiasEstado,
-                            onVolver = { pantalla = Pantalla.GUIA },
+                            onVolver = { pantalla = Pantalla.INICIO },
                             onCrear = guiasViewModel::crear,
                             onEditar = guiasViewModel::editar,
                             onEliminar = guiasViewModel::eliminar,
@@ -173,7 +168,7 @@ class MainActivity : ComponentActivity() {
                             onActualizarAhora = guiasViewModel::actualizarAhora,
                         )
                     }
-                    Pantalla.AJUSTES -> {
+                    Pantalla.OTA -> {
                         val ajustesViewModel: AjustesViewModel = hiltViewModel()
                         val ajustesEstado by ajustesViewModel.estado.collectAsStateWithLifecycle()
                         AjustesScreen(
@@ -183,13 +178,13 @@ class MainActivity : ComponentActivity() {
                             onInstalar = ajustesViewModel::instalar,
                             onActualizarPermiso = ajustesViewModel::actualizarPermiso,
                             onOlvidarAviso = ajustesViewModel::olvidarAviso,
-                            onVolver = { pantalla = Pantalla.CATALOGO },
+                            onVolver = { pantalla = Pantalla.INICIO },
                         )
                     }
                     Pantalla.REPRODUCTOR ->
                         ReproductorScreen(
                             canalId = canalReproduciendo,
-                            onVolver = { pantalla = Pantalla.CATALOGO },
+                            onVolver = { pantalla = Pantalla.INICIO },
                         )
                 }
             }
@@ -197,14 +192,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
-private fun PantallaCatalogo(
+private fun PantallaInicio(
     anchoVentana: WindowWidthSizeClass,
     tema: TemaUi,
+    pestana: PestanaInicio,
+    onPestana: (PestanaInicio) -> Unit,
     onAlternarTema: () -> Unit,
     onAbrirFuentes: () -> Unit,
-    onAbrirGuia: () -> Unit,
-    onAbrirAjustes: () -> Unit,
+    onAbrirConexiones: () -> Unit,
+    onAbrirGuias: () -> Unit,
+    onAbrirOta: () -> Unit,
+    canalEnFoco: Long?,
+    estadoCuadricula: LazyGridState,
     onAbrirReproductor: (Long) -> Unit,
 ) {
     val viewModel: CatalogoViewModel = hiltViewModel()
@@ -221,6 +222,110 @@ private fun PantallaCatalogo(
     val listasDePerfil by viewModel.listasDePerfil.collectAsStateWithLifecycle()
     val recientes by viewModel.recientes.collectAsStateWithLifecycle()
     val resultados = viewModel.resultados.collectAsLazyPagingItems()
+    val esTv = recordarEsTv()
+    LaunchedEffect(pestana) {
+        viewModel.fijarSoloFavoritos(pestana == PestanaInicio.FAVORITOS)
+    }
+    val acciones =
+        accionesCatalogo(
+            viewModel = viewModel,
+            onAbrirFuentes = onAbrirFuentes,
+            onAbrirGuia = { onPestana(PestanaInicio.GUIA) },
+            onAbrirAjustes = { onPestana(PestanaInicio.AJUSTES) },
+            onAlternarTema = onAlternarTema,
+            onAbrirReproductor = onAbrirReproductor,
+        )
+    ShellInicio(
+        pestana = pestana,
+        esTv = esTv,
+        criterios = criterios,
+        acciones = acciones,
+        onPestana = onPestana,
+    ) {
+        if (pestana == PestanaInicio.GUIA) {
+            ContenidoGuia(
+                onAbrirAdministracion = onAbrirGuias,
+                onVolver = { onPestana(PestanaInicio.CANALES) },
+            )
+        } else {
+            CatalogoScreen(
+                estado = estado,
+                anchoVentana = anchoVentana,
+                criterios = criterios,
+                opciones = OpcionesCatalogo(grupos = grupos, paises = paises),
+                listas = listas,
+                coleccionesUi =
+                    ColeccionesUiState(
+                        colecciones = colecciones,
+                        seleccionadaId = coleccionSeleccionadaId,
+                        canales = coleccionCanales,
+                    ),
+                perfilesUi =
+                    PerfilesUiState(
+                        perfiles = perfiles,
+                        seleccionadoId = perfilSeleccionadoId,
+                        listas = listasDePerfil,
+                    ),
+                recientes = recientes,
+                resultados = resultados,
+                tema = tema,
+                acciones = acciones,
+                pestana = pestana,
+                esTv = esTv,
+                logoSolicitado = viewModel::logoDe,
+                canalEnFoco = canalEnFoco,
+                estadoCuadricula = estadoCuadricula,
+                onAbrirConexiones = onAbrirConexiones,
+                onAbrirGuias = onAbrirGuias,
+                onAbrirOta = onAbrirOta,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContenidoGuia(
+    onAbrirAdministracion: () -> Unit,
+    onVolver: () -> Unit,
+) {
+    val guiaViewModel: GuiaViewModel = hiltViewModel()
+    val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
+    val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
+    // El ViewModel sobrevive a la navegación: al volver a Guía después de
+    // crear o actualizar una fuente hay que releer las fuentes y la guía
+    // publicada.
+    LaunchedEffect(Unit) { guiaViewModel.recargar() }
+    key(programasFlow) {
+        val programas = programasFlow.collectAsLazyPagingItems()
+        GuiaScreen(
+            estado = guiaEstado,
+            programas = programas,
+            onSeleccionarFuente = guiaViewModel::seleccionarFuente,
+            onAbrirCanal = guiaViewModel::abrirCanal,
+            onVolverAlListado = guiaViewModel::volverAlListado,
+            onAbrirDetalle = guiaViewModel::abrirDetalle,
+            onCerrarDetalle = guiaViewModel::cerrarDetalle,
+            onConfirmarAsociacion = guiaViewModel::confirmarAsociacion,
+            onEditarAsociacion = guiaViewModel::editarAsociacion,
+            onRevocarAsociacion = guiaViewModel::revocarAsociacion,
+            onReintentar = guiaViewModel::recargar,
+            onBuscarCanales = guiaViewModel::buscarCanales,
+            onAbrirAdministracion = onAbrirAdministracion,
+            onVolver = onVolver,
+            conInsets = false,
+        )
+    }
+}
+
+@Composable
+private fun accionesCatalogo(
+    viewModel: CatalogoViewModel,
+    onAbrirFuentes: () -> Unit,
+    onAbrirGuia: () -> Unit,
+    onAbrirAjustes: () -> Unit,
+    onAlternarTema: () -> Unit,
+    onAbrirReproductor: (Long) -> Unit,
+): CatalogoAcciones {
     // `ACTION_OPEN_DOCUMENT` es el único mecanismo que produce un
     // grant persistible; `GET_CONTENT` no lo hace y rompería la
     // reapertura de la Lista tras reiniciar el proceso.
@@ -228,73 +333,50 @@ private fun PantallaCatalogo(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.importarDesdeSaf(uri.toString())
         }
-    CatalogoScreen(
-        estado = estado,
-        anchoVentana = anchoVentana,
-        criterios = criterios,
-        opciones = OpcionesCatalogo(grupos = grupos, paises = paises),
-        listas = listas,
-        coleccionesUi =
-            ColeccionesUiState(
-                colecciones = colecciones,
-                seleccionadaId = coleccionSeleccionadaId,
-                canales = coleccionCanales,
-            ),
-        perfilesUi =
-            PerfilesUiState(
-                perfiles = perfiles,
-                seleccionadoId = perfilSeleccionadoId,
-                listas = listasDePerfil,
-            ),
-        recientes = recientes,
-        resultados = resultados,
-        tema = tema,
-        acciones =
-            CatalogoAcciones(
-                onImportar = viewModel::importarFixture,
-                onAbrirDocumento = { selector.launch(arrayOf("*/*")) },
-                onImportarUrl = viewModel::importarDesdeUrl,
-                onImportarUrlReiniciar = viewModel::reiniciarImportacionUrl,
-                onImportarUrlCancelar = viewModel::cancelarImportacionUrl,
-                onActualizar = viewModel::actualizarListaActiva,
-                onTexto = viewModel::actualizarTexto,
-                onGrupo = viewModel::seleccionarGrupo,
-                onPais = viewModel::seleccionarPais,
-                onFavoritos = viewModel::alternarFavoritos,
-                onLimpiar = viewModel::limpiarCriterios,
-                onMostrarOcultos = viewModel::alternarMostrarOcultos,
-                onSeleccionarLista = viewModel::seleccionarLista,
-                onCrearLista = viewModel::crearLista,
-                onRenombrarLista = viewModel::renombrarLista,
-                onEliminarLista = viewModel::eliminarLista,
-                onCrearCanal = viewModel::crearCanal,
-                onEditarNombreCanal = viewModel::editarNombreCanal,
-                onEliminarCanal = viewModel::eliminarCanal,
-                onReproducir = onAbrirReproductor,
-                onAlternarFavorito = viewModel::alternarFavorito,
-                onAlternarOculto = viewModel::alternarOculto,
-                onMoverCanal = viewModel::moverCanal,
-                onModo = viewModel::seleccionarModo,
-                onDireccion = viewModel::alternarDireccion,
-                onSeleccionarColeccion = viewModel::seleccionarColeccion,
-                onCrearColeccion = viewModel::crearColeccion,
-                onRenombrarColeccion = viewModel::renombrarColeccion,
-                onEliminarColeccion = viewModel::eliminarColeccion,
-                onAgregarCanalAColeccion = viewModel::agregarCanalAColeccion,
-                onQuitarCanalDeColeccion = viewModel::quitarCanalDeColeccion,
-                onMoverCanalEnColeccion = viewModel::moverCanalEnColeccion,
-                onSeleccionarPerfil = viewModel::seleccionarPerfil,
-                onCrearPerfil = viewModel::crearPerfil,
-                onRenombrarPerfil = viewModel::renombrarPerfil,
-                onEliminarPerfil = viewModel::eliminarPerfil,
-                onAsociarListaAPerfil = viewModel::asociarListaAPerfil,
-                onDesasociarListaDePerfil = viewModel::desasociarListaDePerfil,
-                onAbrirFuentes = onAbrirFuentes,
-                onAbrirGuia = onAbrirGuia,
-                onAbrirAjustes = onAbrirAjustes,
-                onAlternarTema = onAlternarTema,
-                onBorrarHistorial = viewModel::borrarHistorial,
-                onBorrarFavoritos = viewModel::borrarFavoritos,
-            ),
+    return CatalogoAcciones(
+        onImportar = viewModel::importarFixture,
+        onAbrirDocumento = { selector.launch(arrayOf("*/*")) },
+        onImportarUrl = viewModel::importarDesdeUrl,
+        onImportarUrlReiniciar = viewModel::reiniciarImportacionUrl,
+        onImportarUrlCancelar = viewModel::cancelarImportacionUrl,
+        onActualizar = viewModel::actualizarListaActiva,
+        onTexto = viewModel::actualizarTexto,
+        onGrupo = viewModel::seleccionarGrupo,
+        onPais = viewModel::seleccionarPais,
+        onFavoritos = viewModel::alternarFavoritos,
+        onLimpiar = viewModel::limpiarCriterios,
+        onMostrarOcultos = viewModel::alternarMostrarOcultos,
+        onSeleccionarLista = viewModel::seleccionarLista,
+        onCrearLista = viewModel::crearLista,
+        onRenombrarLista = viewModel::renombrarLista,
+        onEliminarLista = viewModel::eliminarLista,
+        onCrearCanal = viewModel::crearCanal,
+        onEditarNombreCanal = viewModel::editarNombreCanal,
+        onEliminarCanal = viewModel::eliminarCanal,
+        onReproducir = onAbrirReproductor,
+        onAlternarFavorito = viewModel::alternarFavorito,
+        onAlternarOculto = viewModel::alternarOculto,
+        onMoverCanal = viewModel::moverCanal,
+        onModo = viewModel::seleccionarModo,
+        onDireccion = viewModel::alternarDireccion,
+        onSeleccionarColeccion = viewModel::seleccionarColeccion,
+        onCrearColeccion = viewModel::crearColeccion,
+        onRenombrarColeccion = viewModel::renombrarColeccion,
+        onEliminarColeccion = viewModel::eliminarColeccion,
+        onAgregarCanalAColeccion = viewModel::agregarCanalAColeccion,
+        onQuitarCanalDeColeccion = viewModel::quitarCanalDeColeccion,
+        onMoverCanalEnColeccion = viewModel::moverCanalEnColeccion,
+        onSeleccionarPerfil = viewModel::seleccionarPerfil,
+        onCrearPerfil = viewModel::crearPerfil,
+        onRenombrarPerfil = viewModel::renombrarPerfil,
+        onEliminarPerfil = viewModel::eliminarPerfil,
+        onAsociarListaAPerfil = viewModel::asociarListaAPerfil,
+        onDesasociarListaDePerfil = viewModel::desasociarListaDePerfil,
+        onAbrirFuentes = onAbrirFuentes,
+        onAbrirGuia = onAbrirGuia,
+        onAbrirAjustes = onAbrirAjustes,
+        onAlternarTema = onAlternarTema,
+        onBorrarHistorial = viewModel::borrarHistorial,
+        onBorrarFavoritos = viewModel::borrarFavoritos,
     )
 }

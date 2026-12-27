@@ -2,6 +2,7 @@ package com.copernicotv.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ internal fun FiltrosYOrden(
     onMostrarOcultos: () -> Unit,
     onModo: (ModoOrden) -> Unit,
     onDireccion: () -> Unit,
+    mostrarFavoritos: Boolean = true,
 ) {
     val grupoSeleccionado = grupos.firstOrNull { it.id == criterios.grupoId }?.nombre
     val etiquetaPais =
@@ -51,50 +53,69 @@ internal fun FiltrosYOrden(
     val etiquetaCategoria =
         grupoSeleccionado?.let { stringResource(R.string.catalogo_categoria_opcion, it) }
             ?: stringResource(R.string.catalogo_categoria_todas)
-    // H-02: los filtros se reparten en varias líneas y ninguno se recorta a escala 2.0.
-    FlowRow(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SelectorFiltroDesplegable(
-            etiqueta = etiquetaPais,
-            etiquetaTodos = stringResource(R.string.catalogo_todos_los_paises),
-            seleccionado = criterios.pais != null,
-            opciones = paises.map { pais -> pais to pais },
-            tag = TAG_FILTRO_PAIS,
-            prefijoTagOpcion = PREFIJO_TAG_PAIS,
-            onTodos = { onPais(null) },
-            onOpcion = onPais,
-        )
-        SelectorFiltroDesplegable(
-            etiqueta = etiquetaCategoria,
-            etiquetaTodos = stringResource(R.string.catalogo_todas_las_categorias),
-            seleccionado = criterios.grupoId != null,
-            opciones = grupos.map { grupo -> grupo.id.toString() to grupo.nombre },
-            tag = TAG_FILTRO_CATEGORIA,
-            prefijoTagOpcion = PREFIJO_TAG_GRUPO,
-            onTodos = { onGrupo(null) },
-            onOpcion = { id -> onGrupo(id.toLongOrNull()) },
-        )
-        FilterChip(
-            selected = criterios.soloFavoritos,
-            onClick = onFavoritos,
-            label = { Text(stringResource(R.string.catalogo_favoritos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS),
-        )
-        FilterChip(
-            selected = criterios.mostrarOcultos,
-            onClick = onMostrarOcultos,
-            label = { Text(stringResource(R.string.catalogo_mostrar_ocultos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_OCULTOS),
-        )
-        SelectorOrden(
-            modo = criterios.modo,
-            direccion = criterios.direccion,
-            onModo = onModo,
-            onDireccion = onDireccion,
-        )
+        // S4: País y Categoría comparten una sola fila en todos los anchos.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                SelectorFiltroDesplegable(
+                    etiqueta = etiquetaPais,
+                    etiquetaTodos = stringResource(R.string.catalogo_todos_los_paises),
+                    seleccionado = criterios.pais != null,
+                    opciones = paises.map { pais -> pais to pais },
+                    tag = TAG_FILTRO_PAIS,
+                    prefijoTagOpcion = PREFIJO_TAG_PAIS,
+                    onTodos = { onPais(null) },
+                    onOpcion = onPais,
+                )
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                SelectorFiltroDesplegable(
+                    etiqueta = etiquetaCategoria,
+                    etiquetaTodos = stringResource(R.string.catalogo_todas_las_categorias),
+                    seleccionado = criterios.grupoId != null,
+                    opciones = grupos.map { grupo -> grupo.id.toString() to grupo.nombre },
+                    tag = TAG_FILTRO_CATEGORIA,
+                    prefijoTagOpcion = PREFIJO_TAG_GRUPO,
+                    onTodos = { onGrupo(null) },
+                    onOpcion = { id -> onGrupo(id.toLongOrNull()) },
+                )
+            }
+        }
+        // H-02: el resto de filtros se reparte en varias líneas y ninguno se
+        // recorta a escala 2.0.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (mostrarFavoritos) {
+                FilterChip(
+                    selected = criterios.soloFavoritos,
+                    onClick = onFavoritos,
+                    label = { Text(stringResource(R.string.catalogo_favoritos)) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS),
+                )
+            }
+            FilterChip(
+                selected = criterios.mostrarOcultos,
+                onClick = onMostrarOcultos,
+                label = { Text(stringResource(R.string.catalogo_mostrar_ocultos)) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_OCULTOS),
+            )
+            SelectorOrden(
+                modo = criterios.modo,
+                direccion = criterios.direccion,
+                onModo = onModo,
+                onDireccion = onDireccion,
+            )
+        }
     }
 }
 

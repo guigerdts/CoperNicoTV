@@ -160,6 +160,7 @@ fun GuiaScreen(
     onBuscarCanales: (String) -> Unit,
     onAbrirAdministracion: () -> Unit,
     onVolver: () -> Unit,
+    conInsets: Boolean = true,
 ) {
     var editarId by remember { mutableStateOf<Long?>(null) }
     // Reloj de la vista: la barra de progreso del programa actual avanza sin
@@ -175,9 +176,16 @@ fun GuiaScreen(
         modifier =
             Modifier
                 // E7-T3 (edge-to-edge): el contenido respeta las barras del
-                // sistema en vez de quedar debajo de ellas.
+                // sistema en vez de quedar debajo de ellas. Dentro del shell
+                // de inicio los insets los consume el contenedor principal.
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                .then(
+                    if (conInsets) {
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                    } else {
+                        Modifier
+                    },
+                ),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {

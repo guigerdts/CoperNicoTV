@@ -271,6 +271,7 @@ class MedicionP1BusquedaAndroidTest {
             pais = null,
             soloFavoritos = false,
             incluirOcultos = false,
+            prefijosDerivados = emptyList(),
         )
 
     private fun cargar(

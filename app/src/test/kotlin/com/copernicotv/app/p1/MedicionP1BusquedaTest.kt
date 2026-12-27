@@ -285,6 +285,7 @@ class MedicionP1BusquedaTest {
             pais = null,
             soloFavoritos = false,
             incluirOcultos = false,
+            prefijosDerivados = emptyList(),
         )
 
     private fun cargar(

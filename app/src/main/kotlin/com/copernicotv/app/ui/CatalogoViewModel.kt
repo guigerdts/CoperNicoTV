@@ -234,6 +234,9 @@ class CatalogoViewModel
             observarActualizacion()
         }
 
+        /** Logo del Canal para la tarjeta; `null` si no hay logo utilizable. */
+        suspend fun logoDe(canalId: Long): ByteArray? = busqueda.logoDe(canalId)
+
         fun actualizarTexto(texto: String) {
             _criterios.value = _criterios.value.copy(texto = texto)
         }
@@ -248,6 +251,11 @@ class CatalogoViewModel
 
         fun alternarFavoritos() {
             _criterios.value = _criterios.value.copy(soloFavoritos = !_criterios.value.soloFavoritos)
+        }
+
+        /** S4: la pestaña Favoritos fija el filtro sin depender del chip. */
+        fun fijarSoloFavoritos(valor: Boolean) {
+            _criterios.value = _criterios.value.copy(soloFavoritos = valor)
         }
 
         fun limpiarCriterios() {

@@ -20,6 +20,7 @@ internal class CatalogoOrdenadoPagingSource(
     private val criterios: CriteriosBusqueda,
     private val texto: String,
     private val patron: String,
+    private val prefijosDerivados: List<String> = emptyList(),
 ) : PagingSource<Int, CanalBusqueda>() {
     private val mutex = Mutex()
     private var cache: List<CanalBusqueda>? = null
@@ -55,6 +56,7 @@ internal class CatalogoOrdenadoPagingSource(
                     pais = criterios.pais,
                     soloFavoritos = criterios.soloFavoritos,
                     incluirOcultos = criterios.mostrarOcultos,
+                    prefijosDerivados = prefijosDerivados,
                 ).let { filas ->
                     OrdenCatalogo.ordenar(filas, criterios.modo, criterios.direccion)
                 }.also { cache = it }

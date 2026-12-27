@@ -66,6 +66,9 @@ const val TAG_PROGRESO_OTA = "progreso-ota"
 /** Etiqueta del mensaje del último intento. */
 const val TAG_AVISO_OTA = "aviso-ota"
 
+/** Etiqueta del botón que abre la recuperación del catálogo. */
+const val TAG_ABRIR_RECUPERACION = "abrir-recuperacion"
+
 private val FORMATO_FECHA: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 
 /**
@@ -86,6 +89,7 @@ fun AjustesScreen(
     onInstalar: () -> Unit,
     onActualizarPermiso: () -> Unit,
     onOlvidarAviso: () -> Unit,
+    onAbrirRecuperacion: () -> Unit,
     onVolver: () -> Unit,
 ) {
     val contexto = LocalContext.current
@@ -120,6 +124,13 @@ fun AjustesScreen(
                 style = MaterialTheme.typography.titleLarge,
             )
             Text(stringResource(R.string.ajustes_version_instalada, estado.versionInstalada))
+            Button(
+                onClick = onAbrirRecuperacion,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_ABRIR_RECUPERACION),
+            ) {
+                Text(stringResource(R.string.ajustes_recuperacion))
+            }
+            Text(stringResource(R.string.ajustes_recuperacion_descripcion))
             Text(stringResource(R.string.ajustes_canal))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(

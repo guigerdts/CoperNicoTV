@@ -17,7 +17,49 @@ import javax.crypto.spec.SecretKeySpec
  * semántica que Keystore — [claveHmac] jamás genera una clave sustituta.
  */
 class ClavesEnMemoria : ClavesApp {
-    override val claveAes: SecretKey = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+    private val candadoAes = Any()
+
+    @Volatile
+    private var materialAes: SecretKey = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+    private val accesosAes = AtomicInteger(0)
+    private val rotacionesAes = AtomicInteger(0)
+
+    @Volatile
+    private var aesPresente: Boolean = true
+
+    /**
+     * Raíz AES operativa. Igual que en Android Keystore, leerla cuando falta
+     * materializa una raíz nueva: el material guardado no se reutiliza, así que
+     * los sobres cifrados con la raíz perdida dejan de descifrar.
+     */
+    override val claveAes: SecretKey
+        get() {
+            accesosAes.incrementAndGet()
+            synchronized(candadoAes) {
+                if (!aesPresente) {
+                    materialAes = SecretKeySpec(ByteArray(32) { (it * 7 + 0x5A).toByte() }, "AES")
+                    aesPresente = true
+                    rotacionesAes.incrementAndGet()
+                }
+                return materialAes
+            }
+        }
+
+    override fun contieneClaveAes(): Boolean = aesPresente
+
+    /** Lectura no operativa: no cuenta como acceso a la propiedad `claveAes`. */
+    override fun claveAesExistente(): SecretKey? = if (aesPresente) materialAes else null
+
+    /** Simula la pérdida de la raíz AES; solo pruebas. */
+    fun borrarClaveAes() {
+        aesPresente = false
+    }
+
+    /** Cantidad de lecturas de la propiedad operativa `claveAes`; solo pruebas. */
+    fun accesosClaveAes(): Int = accesosAes.get()
+
+    /** Cantidad de raíces AES nuevas materializadas tras la pérdida; solo pruebas. */
+    fun rotacionesClaveAes(): Int = rotacionesAes.get()
 
     private val candado = Any()
     private val hmacPorGeneracion = mutableMapOf<Int, SecretKey>()

@@ -1,10 +1,12 @@
 package com.copernicotv.app.di
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import com.copernicotv.app.crypto.ClavesApp
 import com.copernicotv.app.crypto.ClavesDatos
 import com.copernicotv.app.crypto.ClavesKeystore
+import com.copernicotv.app.data.AbrirDocumento
 import com.copernicotv.app.data.IndiceHmacRepositorio
 import com.copernicotv.app.data.SondaConexion
 import com.copernicotv.app.data.TiemposHttp
@@ -46,7 +48,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Singleton
 
 /** Grafo de la aplicación: base Room v1, DAOs y claves de Keystore. */
@@ -186,4 +191,21 @@ object AppModule {
     @Provides
     @Singleton
     fun claves(implementacion: ClavesKeystore): ClavesApp = implementacion
+
+    /** Abre en streaming el M3U elegido con el selector para reimportar una Lista. */
+    @Provides
+    fun abrirDocumento(
+        @ApplicationContext contexto: Context,
+    ): AbrirDocumento =
+        AbrirDocumento { uri: Uri ->
+            withContext(Dispatchers.IO) {
+                try {
+                    contexto.contentResolver.openInputStream(uri)
+                } catch (_: SecurityException) {
+                    null
+                } catch (_: IOException) {
+                    null
+                }
+            }
+        }
 }

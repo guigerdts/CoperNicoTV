@@ -35,7 +35,20 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Materializar keystore de pruebas
+        env:
+          TEST_KEYSTORE_BASE64: ${{ secrets.TEST_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${TEST_KEYSTORE_BASE64}" ]; then
+            echo "${TEST_KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/test.keystore"
+            echo "TEST_KEYSTORE_FILE=${RUNNER_TEMP}/test.keystore" >> "${GITHUB_ENV}"
+          fi
+
       - name: Build debug APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
+          TEST_KEY_ALIAS: ${{ secrets.TEST_KEY_ALIAS }}
+          TEST_KEY_PASSWORD: ${{ secrets.TEST_KEY_PASSWORD }}
         run: ./gradlew assembleDebug
 
       - name: Upload APK

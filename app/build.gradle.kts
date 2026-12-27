@@ -39,6 +39,22 @@ val archivoKeystoreRelease: File? =
     System.getenv("ANDROID_KEYSTORE_FILE")?.let(::File)?.takeIf { it.isFile }
 
 /**
+ * Keystore exclusivo de pruebas (mejora #9, S8).
+ *
+ * El workflow lo materializa desde secretos de CI (`TEST_KEYSTORE_BASE64`,
+ * `TEST_KEYSTORE_PASSWORD`, `TEST_KEY_ALIAS`, `TEST_KEY_PASSWORD`). Si falta
+ * cualquiera, `debug` conserva la firma debug local; `release` no depende de
+ * estas variables.
+ */
+val archivoKeystorePrueba: File? =
+    System.getenv("TEST_KEYSTORE_FILE")?.let(::File)?.takeIf { it.isFile }
+val keystorePruebaCompleto: Boolean =
+    archivoKeystorePrueba != null &&
+        !System.getenv("TEST_KEYSTORE_PASSWORD").isNullOrBlank() &&
+        !System.getenv("TEST_KEY_ALIAS").isNullOrBlank() &&
+        !System.getenv("TEST_KEY_PASSWORD").isNullOrBlank()
+
+/**
  * Versión publicada. El workflow la deriva del tag; sin la variable se mantiene
  * el valor de desarrollo para que `assembleDebug` no dependa del release.
  */
@@ -107,9 +123,22 @@ android {
                 keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
             }
         }
+        if (keystorePruebaCompleto) {
+            create("prueba") {
+                storeFile = archivoKeystorePrueba
+                storePassword = System.getenv("TEST_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TEST_KEY_ALIAS")
+                keyPassword = System.getenv("TEST_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Firma estable de pruebas solo cuando el CI aporta el keystore
+            // exclusivo; en local queda la firma debug predeterminada.
+            signingConfigs.findByName("prueba")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
             // Sin keystore configurado queda nulo y el APK se ensambla sin

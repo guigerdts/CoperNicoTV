@@ -21,6 +21,10 @@ class ClavesDatosTest {
     private class RaizConfigurable(
         override val claveAes: SecretKey,
     ) : ClavesApp {
+        override fun contieneClaveAes(): Boolean = true
+
+        override fun claveAesExistente(): SecretKey = claveAes
+
         override fun contieneClaveHmac(generacion: Int): Boolean = false
 
         override fun claveHmac(generacion: Int): SecretKey? = null

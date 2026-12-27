@@ -5,11 +5,13 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.room.InvalidationTracker
 import com.copernicotv.app.data.db.AppDatabase
+import com.copernicotv.core.m3u.CodecAtributosExtra
 import com.copernicotv.core.orden.CanalOrdenable
 import com.copernicotv.core.orden.DireccionOrden
 import com.copernicotv.core.orden.ModoOrden
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +19,7 @@ import javax.inject.Singleton
 data class CriteriosBusqueda(
     val texto: String = "",
     val grupoId: Long? = null,
+    val pais: String? = null,
     val soloFavoritos: Boolean = false,
     val mostrarOcultos: Boolean = false,
     val modo: ModoOrden = ModoOrden.MANUAL,
@@ -85,6 +88,26 @@ class BusquedaCatalogoRepositorio
             }
 
         /**
+         * Países disponibles en la Lista activa según el atributo `tvg-country`
+         * de cada Canal, normalizados en mayúsculas y sin duplicados.
+         */
+        fun paisesDeListaActiva(): Flow<List<String>> =
+            db
+                .canalDao()
+                .atributosExtraDeListaActiva()
+                .map { textos ->
+                    textos
+                        .asSequence()
+                        .flatMap { texto -> CodecAtributosExtra.decodificar(texto).asSequence() }
+                        .filter { atributo -> atributo.clave.equals(CLAVE_PAIS, ignoreCase = true) }
+                        .map { atributo -> atributo.valor.trim().uppercase(Locale.ROOT) }
+                        .filter { valor -> valor.isNotEmpty() }
+                        .distinct()
+                        .sorted()
+                        .toList()
+                }
+
+        /**
          * Universo de zapeo (E6-T6): identificadores de los Canales visibles
          * de la Lista activa en el orden manual del Catálogo. Vive aquí porque
          * el dominio del listado es el Catálogo, no el reproductor.
@@ -108,6 +131,7 @@ class BusquedaCatalogoRepositorio
                             texto = texto,
                             patron = patronBusqueda(texto),
                             grupoId = criterios.grupoId,
+                            pais = criterios.pais,
                             soloFavoritos = criterios.soloFavoritos,
                             incluirOcultos = criterios.mostrarOcultos,
                         )
@@ -125,6 +149,7 @@ class BusquedaCatalogoRepositorio
 
         private companion object {
             const val TAMANO_PAGINA = 50
+            const val CLAVE_PAIS = "tvg-country"
 
             /**
              * Patrón `LIKE` literal: `!` escapa `%` y `_` para que el texto del

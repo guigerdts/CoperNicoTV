@@ -173,9 +173,34 @@ class BusquedaCatalogoPersistenciaTest {
         }
     }
 
+    @Test
+    fun `el filtro de pais usa tvg-country y los paises visibles salen ordenados`() {
+        runBlocking {
+            assertEquals(listOf("AR", "CO"), repositorio.paisesDeListaActiva().first())
+
+            assertEquals(idsCanal42().take(TAMANO), cargar(pais = "co").map { it.id })
+            assertEquals(idsArgentinos().take(TAMANO), cargar(pais = "AR").map { it.id })
+
+            val todosCo =
+                db.canalDao().buscarEnListaActivaTodos(
+                    texto = "",
+                    patron = "%",
+                    grupoId = null,
+                    pais = "CO",
+                    soloFavoritos = false,
+                    incluirOcultos = false,
+                )
+            assertEquals(ENTRADAS / 100, todosCo.size)
+            assertEquals(idsCanal42(), todosCo.map { it.id })
+
+            assertTrue(cargar(pais = "XX").isEmpty())
+        }
+    }
+
     private suspend fun cargar(
         texto: String = "",
         grupoId: Long? = null,
+        pais: String? = null,
         soloFavoritos: Boolean = false,
         incluirOcultos: Boolean = false,
         offset: Int = 0,
@@ -185,6 +210,7 @@ class BusquedaCatalogoPersistenciaTest {
                 texto = texto.trim(),
                 patron = patron(texto),
                 grupoId = grupoId,
+                pais = pais,
                 soloFavoritos = soloFavoritos,
                 incluirOcultos = incluirOcultos,
             )
@@ -207,6 +233,12 @@ class BusquedaCatalogoPersistenciaTest {
     }
 
     private fun idsCanal42(): List<Long> = canalIds.filterIndexed { indice, _ -> (indice + 1) % 100 == 42 }
+
+    private fun idsArgentinos(): List<Long> =
+        canalIds.filterIndexed { indice, _ ->
+            val numero = indice + 1
+            numero % 2 == 0 && numero % 100 != 42
+        }
 
     private fun idsFavoritos(): List<Long> =
         canalIds.filterIndexed { indice, _ ->
@@ -259,6 +291,12 @@ class BusquedaCatalogoPersistenciaTest {
                         claveCanonica = "canon:$numero",
                         claveUnicidad = "canal:$numero",
                         claveDerivable = true,
+                        atributosExtra =
+                            when {
+                                numero % 100 == 42 -> "tvg-country=CO"
+                                numero % 2 == 0 -> "tvg-country=AR"
+                                else -> null
+                            },
                         creadoEn = AHORA,
                         actualizadoEn = AHORA,
                     )

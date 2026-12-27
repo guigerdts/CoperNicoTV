@@ -48,7 +48,6 @@ import com.copernicotv.app.ui.TAG_DIRECCION
 import com.copernicotv.app.ui.TAG_ELIMINAR_LISTA
 import com.copernicotv.app.ui.TAG_FILTRO_FAVORITOS
 import com.copernicotv.app.ui.TAG_FILTRO_OCULTOS
-import com.copernicotv.app.ui.TAG_FILTRO_TODOS
 import com.copernicotv.app.ui.TAG_NUEVA_LISTA
 import com.copernicotv.app.ui.TAG_NUEVO_CANAL
 import com.copernicotv.app.ui.TAG_RESULTADOS
@@ -151,8 +150,8 @@ class CatalogoUiTest {
             runBlocking { db.ocultacionCanalDao().existe(canalIds[0]) > 0 }
         }
 
-        composeRule.onNodeWithTag(TAG_FILTRO_TODOS).performScrollTo().performClick()
-        esperarHasta(descripcion = "el filtro Todos deja de mostrar el canal 0 oculto") {
+        composeRule.onNodeWithTag(TAG_FILTRO_FAVORITOS).performScrollTo().performClick()
+        esperarHasta(descripcion = "quitar Favoritos deja de mostrar el canal 0 oculto") {
             composeRule.onAllNodesWithText("Canal A").fetchSemanticsNodes().isEmpty()
         }
         composeRule.onNodeWithTag(TAG_FILTRO_OCULTOS).performScrollTo().performClick()

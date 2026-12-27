@@ -141,6 +141,15 @@ class CatalogoViewModel
                     initialValue = emptyList(),
                 )
 
+        val paises: StateFlow<List<String>> =
+            busqueda
+                .paisesDeListaActiva()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(TIEMPO_SIN_SUSCRIPTORES),
+                    initialValue = emptyList(),
+                )
+
         val colecciones: StateFlow<List<ColeccionResumen>> =
             coleccionesRepositorio
                 .colecciones()
@@ -233,12 +242,12 @@ class CatalogoViewModel
             _criterios.value = _criterios.value.copy(grupoId = grupoId)
         }
 
-        fun alternarFavoritos() {
-            _criterios.value = _criterios.value.copy(soloFavoritos = !_criterios.value.soloFavoritos)
+        fun seleccionarPais(pais: String?) {
+            _criterios.value = _criterios.value.copy(pais = pais)
         }
 
-        fun limpiarFiltros() {
-            _criterios.value = _criterios.value.copy(grupoId = null, soloFavoritos = false)
+        fun alternarFavoritos() {
+            _criterios.value = _criterios.value.copy(soloFavoritos = !_criterios.value.soloFavoritos)
         }
 
         fun limpiarCriterios() {
@@ -246,6 +255,7 @@ class CatalogoViewModel
                 _criterios.value.copy(
                     texto = "",
                     grupoId = null,
+                    pais = null,
                     soloFavoritos = false,
                     mostrarOcultos = false,
                 )

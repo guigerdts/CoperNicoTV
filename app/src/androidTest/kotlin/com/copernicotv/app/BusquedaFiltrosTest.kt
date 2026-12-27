@@ -19,8 +19,9 @@ import com.copernicotv.app.data.db.entities.ListaEntity
 import com.copernicotv.app.ui.PREFIJO_TAG_CANAL
 import com.copernicotv.app.ui.PREFIJO_TAG_GRUPO
 import com.copernicotv.app.ui.TAG_BUSCAR
+import com.copernicotv.app.ui.TAG_FILTRO_CATEGORIA
 import com.copernicotv.app.ui.TAG_FILTRO_FAVORITOS
-import com.copernicotv.app.ui.TAG_FILTRO_TODOS
+import com.copernicotv.app.ui.TAG_LIMPIAR
 import com.copernicotv.app.ui.TAG_RESULTADOS
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -68,7 +69,8 @@ class BusquedaFiltrosTest {
 
         composeRule.onNodeWithTag(TAG_FILTRO_FAVORITOS).performScrollTo().performClick()
         esperarTexto(indice = 0, texto = TEXTO)
-        composeRule.onNodeWithTag(PREFIJO_TAG_GRUPO + grupoUno).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_FILTRO_CATEGORIA).performScrollTo().performClick()
+        composeRule.onNodeWithTag(PREFIJO_TAG_GRUPO + grupoUno).performClick()
         esperarTexto(indice = 0, texto = TEXTO)
         composeRule.waitUntil(TIEMPO_ESPERA) {
             runCatching {
@@ -77,7 +79,7 @@ class BusquedaFiltrosTest {
             composeRule.onAllNodesWithTag(PREFIJO_TAG_CANAL + 1).fetchSemanticsNodes().isEmpty()
         }
 
-        composeRule.onNodeWithTag(TAG_FILTRO_TODOS).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_LIMPIAR).performScrollTo().performClick()
         composeRule.waitUntil(TIEMPO_ESPERA) {
             runCatching {
                 composeRule.onNodeWithTag(TAG_RESULTADOS).performScrollToIndex(1)

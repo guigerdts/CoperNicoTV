@@ -268,6 +268,7 @@ class MedicionP1BusquedaAndroidTest {
             texto = TEXTO,
             patron = "%$TEXTO%",
             grupoId = null,
+            pais = null,
             soloFavoritos = false,
             incluirOcultos = false,
         )

@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -82,7 +81,6 @@ import com.copernicotv.app.data.GrupoOpcion
 import com.copernicotv.app.data.HistorialResumen
 import com.copernicotv.app.data.ListaResumen
 import com.copernicotv.app.data.PerfilResumen
-import com.copernicotv.core.orden.DireccionOrden
 import com.copernicotv.core.orden.ModoOrden
 import com.copernicotv.core.tema.TemaUi
 
@@ -140,8 +138,14 @@ const val TAG_BUSCAR = "buscar-catalogo"
 /** Etiqueta del botón que elimina todos los criterios. */
 const val TAG_LIMPIAR = "limpiar-criterios"
 
-/** Etiqueta del filtro que quita Grupo y Favorito. */
-const val TAG_FILTRO_TODOS = "filtro-todos"
+/** Etiqueta del selector de País. */
+const val TAG_FILTRO_PAIS = "filtro-pais"
+
+/** Prefijo de las etiquetas de las opciones del selector de País. */
+const val PREFIJO_TAG_PAIS = "filtro-pais-"
+
+/** Etiqueta del selector de Categoría (Grupo). */
+const val TAG_FILTRO_CATEGORIA = "filtro-categoria"
 
 /** Etiqueta del filtro de Favoritos. */
 const val TAG_FILTRO_FAVORITOS = "filtro-favoritos"
@@ -149,7 +153,7 @@ const val TAG_FILTRO_FAVORITOS = "filtro-favoritos"
 /** Etiqueta del filtro que incluye Canales ocultos. */
 const val TAG_FILTRO_OCULTOS = "filtro-ocultos"
 
-/** Prefijo de las etiquetas de filtro por Grupo. */
+/** Prefijo de las etiquetas de las opciones de Categoría (Grupo). */
 const val PREFIJO_TAG_GRUPO = "filtro-grupo-"
 
 /** Etiqueta del estado sin resultados. */
@@ -336,6 +340,12 @@ data class ColeccionesUiState(
     val canales: List<ColeccionCanalResumen> = emptyList(),
 )
 
+/** Opciones de filtro disponibles para la Lista activa. */
+data class OpcionesCatalogo(
+    val grupos: List<GrupoOpcion> = emptyList(),
+    val paises: List<String> = emptyList(),
+)
+
 /** Estado de la gestión de Perfiles que la UI recibe ya resuelto. */
 data class PerfilesUiState(
     val perfiles: List<PerfilResumen> = emptyList(),
@@ -353,8 +363,8 @@ data class CatalogoAcciones(
     val onActualizar: () -> Unit,
     val onTexto: (String) -> Unit,
     val onGrupo: (Long?) -> Unit,
+    val onPais: (String?) -> Unit,
     val onFavoritos: () -> Unit,
-    val onTodos: () -> Unit,
     val onLimpiar: () -> Unit,
     val onMostrarOcultos: () -> Unit,
     val onSeleccionarLista: (Long) -> Unit,
@@ -403,7 +413,7 @@ fun CatalogoScreen(
     estado: CatalogoUiState,
     anchoVentana: WindowWidthSizeClass,
     criterios: CriteriosBusqueda,
-    grupos: List<GrupoOpcion>,
+    opciones: OpcionesCatalogo,
     listas: List<ListaResumen>,
     coleccionesUi: ColeccionesUiState,
     perfilesUi: PerfilesUiState,
@@ -453,7 +463,7 @@ fun CatalogoScreen(
                     Controles(
                         estado = estado,
                         criterios = criterios,
-                        grupos = grupos,
+                        opciones = opciones,
                         listas = listas,
                         listaActiva = listaActiva,
                         recientes = recientes,
@@ -501,7 +511,7 @@ fun CatalogoScreen(
                     Controles(
                         estado = estado,
                         criterios = criterios,
-                        grupos = grupos,
+                        opciones = opciones,
                         listas = listas,
                         listaActiva = listaActiva,
                         recientes = recientes,
@@ -575,8 +585,15 @@ private fun DialogosCatalogo(
 private fun hayFiltrosActivos(criterios: CriteriosBusqueda): Boolean =
     criterios.texto.isNotEmpty() ||
         criterios.grupoId != null ||
+        criterios.pais != null ||
         criterios.soloFavoritos ||
         criterios.mostrarOcultos
+
+private fun hayCriteriosParaLimpiar(criterios: CriteriosBusqueda): Boolean =
+    criterios.texto.isNotEmpty() ||
+        criterios.grupoId != null ||
+        criterios.pais != null ||
+        criterios.soloFavoritos
 
 /** Fila de accesos del catálogo y del toggle de tema (S43, E7-T4). */
 @OptIn(ExperimentalLayoutApi::class)
@@ -653,7 +670,7 @@ private fun FilaControles(
 private fun Controles(
     estado: CatalogoUiState,
     criterios: CriteriosBusqueda,
-    grupos: List<GrupoOpcion>,
+    opciones: OpcionesCatalogo,
     listas: List<ListaResumen>,
     listaActiva: ListaResumen?,
     recientes: List<HistorialResumen>,
@@ -736,7 +753,7 @@ private fun Controles(
                 }
                 .testTag(TAG_BUSCAR),
     )
-    if (criterios.texto.isNotEmpty() || criterios.grupoId != null || criterios.soloFavoritos) {
+    if (hayCriteriosParaLimpiar(criterios)) {
         TextButton(
             onClick = acciones.onLimpiar,
             modifier = Modifier.testTag(TAG_LIMPIAR),
@@ -746,10 +763,11 @@ private fun Controles(
     }
     FiltrosYOrden(
         criterios = criterios,
-        grupos = grupos,
+        grupos = opciones.grupos,
+        paises = opciones.paises,
         onGrupo = acciones.onGrupo,
+        onPais = acciones.onPais,
         onFavoritos = acciones.onFavoritos,
-        onTodos = acciones.onTodos,
         onMostrarOcultos = acciones.onMostrarOcultos,
         onModo = acciones.onModo,
         onDireccion = acciones.onDireccion,
@@ -1152,106 +1170,6 @@ private fun SelectorLista(
         ) {
             Text(stringResource(R.string.catalogo_eliminar_lista))
         }
-    }
-}
-
-@Composable
-private fun SelectorOrden(
-    modo: ModoOrden,
-    direccion: DireccionOrden,
-    onModo: (ModoOrden) -> Unit,
-    onDireccion: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.testTag(TAG_MODO),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ModoOrden.entries.forEach { opcion ->
-            FilterChip(
-                selected = modo == opcion,
-                onClick = { onModo(opcion) },
-                label = { Text(stringResource(textoModo(opcion))) },
-                modifier = Modifier.testTag(PREFIJO_TAG_MODO_OPCION + opcion.codigo),
-            )
-        }
-        TextButton(
-            onClick = onDireccion,
-            modifier = Modifier.testTag(TAG_DIRECCION),
-        ) {
-            Text(
-                text =
-                    stringResource(
-                        if (direccion == DireccionOrden.ASCENDENTE) {
-                            R.string.catalogo_ascendente
-                        } else {
-                            R.string.catalogo_descendente
-                        },
-                    ),
-            )
-        }
-    }
-}
-
-private fun textoModo(modo: ModoOrden): Int =
-    when (modo) {
-        ModoOrden.MANUAL -> R.string.catalogo_modo_manual
-        ModoOrden.NOMBRE -> R.string.catalogo_modo_nombre
-        ModoOrden.GRUPO -> R.string.catalogo_modo_grupo
-        ModoOrden.RECIENTES -> R.string.catalogo_modo_recientes
-    }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FiltrosYOrden(
-    criterios: CriteriosBusqueda,
-    grupos: List<GrupoOpcion>,
-    onGrupo: (Long?) -> Unit,
-    onFavoritos: () -> Unit,
-    onTodos: () -> Unit,
-    onMostrarOcultos: () -> Unit,
-    onModo: (ModoOrden) -> Unit,
-    onDireccion: () -> Unit,
-) {
-    // H-02: `Mostrar ocultos` quedaba cortado en el borde derecho a escala 2.0.
-    // FlowRow reparte los filtros en varias líneas y ninguno se recorta.
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        FilterChip(
-            selected = criterios.grupoId == null && !criterios.soloFavoritos,
-            onClick = onTodos,
-            label = { Text(stringResource(R.string.catalogo_todos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_TODOS),
-        )
-        FilterChip(
-            selected = criterios.soloFavoritos,
-            onClick = onFavoritos,
-            label = { Text(stringResource(R.string.catalogo_favoritos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS),
-        )
-        FilterChip(
-            selected = criterios.mostrarOcultos,
-            onClick = onMostrarOcultos,
-            label = { Text(stringResource(R.string.catalogo_mostrar_ocultos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_OCULTOS),
-        )
-        grupos.forEach { grupo ->
-            FilterChip(
-                selected = criterios.grupoId == grupo.id,
-                onClick = { onGrupo(if (criterios.grupoId == grupo.id) null else grupo.id) },
-                label = { Text(grupo.nombre) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(PREFIJO_TAG_GRUPO + grupo.id),
-            )
-        }
-        SelectorOrden(
-            modo = criterios.modo,
-            direccion = criterios.direccion,
-            onModo = onModo,
-            onDireccion = onDireccion,
-        )
     }
 }
 

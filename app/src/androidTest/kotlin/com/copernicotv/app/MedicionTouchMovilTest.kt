@@ -13,7 +13,7 @@ import com.copernicotv.app.data.CatalogoRepositorio
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.ui.PREFIJO_TAG_CANAL
 import com.copernicotv.app.ui.TAG_BUSCAR
-import com.copernicotv.app.ui.TAG_FILTRO_TODOS
+import com.copernicotv.app.ui.TAG_FILTRO_PAIS
 import com.copernicotv.app.ui.TAG_NUEVO_CANAL
 import com.copernicotv.app.ui.TAG_RESULTADOS
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -79,7 +79,7 @@ class MedicionTouchMovilTest {
         val limitesCanal0 = limitesTactiles(PREFIJO_TAG_CANAL + 0, densidad)
         val limitesCanal1 = limitesTactiles(PREFIJO_TAG_CANAL + 1, densidad)
         limitesTactiles(TAG_BUSCAR, densidad)
-        limitesTactiles(TAG_FILTRO_TODOS, densidad)
+        limitesTactiles(TAG_FILTRO_PAIS, densidad)
         limitesTactiles(TAG_NUEVO_CANAL, densidad)
 
         // La lista del catálogo apila las filas hacia abajo: la separación

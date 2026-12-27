@@ -282,6 +282,7 @@ class MedicionP1BusquedaTest {
             texto = TEXTO,
             patron = "%$TEXTO%",
             grupoId = null,
+            pais = null,
             soloFavoritos = false,
             incluirOcultos = false,
         )

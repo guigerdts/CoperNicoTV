@@ -184,6 +184,12 @@ interface CanalDao {
         )
           AND (:texto = '' OR c.nombre LIKE :patron ESCAPE '!')
           AND (:grupoId IS NULL OR a.grupoId = :grupoId)
+          AND (
+              :pais IS NULL OR instr(
+                  lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
+                  char(10) || 'tvg-country=' || lower(:pais) || char(10)
+              ) > 0
+          )
           AND (:soloFavoritos = 0 OR EXISTS(
               SELECT 1 FROM Favorito f2 WHERE f2.canalId = c.id
           ))
@@ -203,6 +209,7 @@ interface CanalDao {
         texto: String,
         patron: String,
         grupoId: Long?,
+        pais: String?,
         soloFavoritos: Boolean,
         incluirOcultos: Boolean,
     ): PagingSource<Int, CanalBusqueda>
@@ -257,6 +264,12 @@ interface CanalDao {
         )
           AND (:texto = '' OR c.nombre LIKE :patron ESCAPE '!')
           AND (:grupoId IS NULL OR a.grupoId = :grupoId)
+          AND (
+              :pais IS NULL OR instr(
+                  lower(char(10) || coalesce(c.atributosExtra, '') || char(10)),
+                  char(10) || 'tvg-country=' || lower(:pais) || char(10)
+              ) > 0
+          )
           AND (:soloFavoritos = 0 OR EXISTS(
               SELECT 1 FROM Favorito f2 WHERE f2.canalId = c.id
           ))
@@ -276,7 +289,28 @@ interface CanalDao {
         texto: String,
         patron: String,
         grupoId: Long?,
+        pais: String?,
         soloFavoritos: Boolean,
         incluirOcultos: Boolean,
     ): List<CanalBusqueda>
+
+    /**
+     * Atributos extra de los Canales de la Lista activa.
+     *
+     * La UI deriva de aquí los países disponibles (`tvg-country`); se leen los
+     * atributos crudos y se decodifican con `CodecAtributosExtra`, sin cambiar
+     * el esquema de la base.
+     */
+    @Query(
+        """
+        SELECT DISTINCT c.atributosExtra
+        FROM Canal c
+        INNER JOIN Apariencia a ON a.canalId = c.id
+        WHERE a.listaId = (
+            SELECT id FROM Lista WHERE estado = 'activa' ORDER BY id DESC LIMIT 1
+        )
+          AND c.atributosExtra IS NOT NULL
+        """,
+    )
+    fun atributosExtraDeListaActiva(): Flow<List<String>>
 }

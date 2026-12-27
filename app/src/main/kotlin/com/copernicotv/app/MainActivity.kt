@@ -37,6 +37,7 @@ import com.copernicotv.app.ui.GuiaScreen
 import com.copernicotv.app.ui.GuiaViewModel
 import com.copernicotv.app.ui.GuiasAdministracionScreen
 import com.copernicotv.app.ui.GuiasAdministracionViewModel
+import com.copernicotv.app.ui.OpcionesCatalogo
 import com.copernicotv.app.ui.PerfilesUiState
 import com.copernicotv.app.ui.ReproductorScreen
 import com.copernicotv.app.ui.recordarEsTv
@@ -205,6 +206,7 @@ private fun PantallaCatalogo(
     val estado by viewModel.estado.collectAsStateWithLifecycle()
     val criterios by viewModel.criterios.collectAsStateWithLifecycle()
     val grupos by viewModel.grupos.collectAsStateWithLifecycle()
+    val paises by viewModel.paises.collectAsStateWithLifecycle()
     val listas by viewModel.listas.collectAsStateWithLifecycle()
     val colecciones by viewModel.colecciones.collectAsStateWithLifecycle()
     val coleccionSeleccionadaId by viewModel.coleccionSeleccionadaId.collectAsStateWithLifecycle()
@@ -225,7 +227,7 @@ private fun PantallaCatalogo(
         estado = estado,
         anchoVentana = anchoVentana,
         criterios = criterios,
-        grupos = grupos,
+        opciones = OpcionesCatalogo(grupos = grupos, paises = paises),
         listas = listas,
         coleccionesUi =
             ColeccionesUiState(
@@ -252,8 +254,8 @@ private fun PantallaCatalogo(
                 onActualizar = viewModel::actualizarListaActiva,
                 onTexto = viewModel::actualizarTexto,
                 onGrupo = viewModel::seleccionarGrupo,
+                onPais = viewModel::seleccionarPais,
                 onFavoritos = viewModel::alternarFavoritos,
-                onTodos = viewModel::limpiarFiltros,
                 onLimpiar = viewModel::limpiarCriterios,
                 onMostrarOcultos = viewModel::alternarMostrarOcultos,
                 onSeleccionarLista = viewModel::seleccionarLista,

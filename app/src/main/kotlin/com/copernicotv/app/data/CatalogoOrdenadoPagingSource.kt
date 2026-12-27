@@ -52,6 +52,7 @@ internal class CatalogoOrdenadoPagingSource(
                     texto = texto,
                     patron = patron,
                     grupoId = criterios.grupoId,
+                    pais = criterios.pais,
                     soloFavoritos = criterios.soloFavoritos,
                     incluirOcultos = criterios.mostrarOcultos,
                 ).let { filas ->

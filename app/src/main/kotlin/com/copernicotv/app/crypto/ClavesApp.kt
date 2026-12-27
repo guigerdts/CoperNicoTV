@@ -23,6 +23,19 @@ interface ClavesApp {
     val claveAes: SecretKey
 
     /**
+     * ¿Existe la raíz AES en la bóveda? Lectura sola: nunca crea, borra ni
+     * sustituye la clave. A diferencia de [claveAes], no la materializa.
+     */
+    fun contieneClaveAes(): Boolean
+
+    /**
+     * Raíz AES existente sin materializarla ni sustituirla: `null` si falta.
+     * Es para diagnóstico de solo lectura; el uso operativo sigue siendo
+     * [claveAes].
+     */
+    fun claveAesExistente(): SecretKey?
+
+    /**
      * ¿Existe la clave HMAC de la generación indicada? Es una lectura sola:
      * nunca crea, borra ni sustituye claves (DC-04 §5).
      */
@@ -78,6 +91,11 @@ interface ClavesApp {
 @Suppress("ktlint:standard:annotation")
 class ClavesKeystore @Inject constructor() : ClavesApp {
     override val claveAes: SecretKey by lazy { cargarAes() }
+
+    override fun contieneClaveAes(): Boolean =
+        almacen().let { it.containsAlias(ALIAS_AES) && it.getEntry(ALIAS_AES, null) is KeyStore.SecretKeyEntry }
+
+    override fun claveAesExistente(): SecretKey? = (almacen().getEntry(ALIAS_AES, null) as? KeyStore.SecretKeyEntry)?.secretKey
 
     override fun contieneClaveHmac(generacion: Int): Boolean {
         val alias = aliasHmac(generacion)

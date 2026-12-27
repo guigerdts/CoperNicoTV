@@ -242,6 +242,10 @@ class CatalogoPersistenciaTest {
         override val claveAes: SecretKey
             get() = throw GeneralSecurityException("clave AES no disponible")
 
+        override fun contieneClaveAes(): Boolean = base.contieneClaveAes()
+
+        override fun claveAesExistente(): SecretKey? = base.claveAesExistente()
+
         override fun contieneClaveHmac(generacion: Int): Boolean = base.contieneClaveHmac(generacion)
 
         override fun claveHmac(generacion: Int): SecretKey? = base.claveHmac(generacion)

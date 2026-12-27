@@ -38,6 +38,8 @@ import com.copernicotv.app.ui.GuiaViewModel
 import com.copernicotv.app.ui.GuiasAdministracionScreen
 import com.copernicotv.app.ui.GuiasAdministracionViewModel
 import com.copernicotv.app.ui.PerfilesUiState
+import com.copernicotv.app.ui.RecuperacionHmacScreen
+import com.copernicotv.app.ui.RecuperacionHmacViewModel
 import com.copernicotv.app.ui.ReproductorScreen
 import com.copernicotv.app.ui.recordarEsTv
 import com.copernicotv.core.tema.TemaUi
@@ -46,7 +48,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pantallas de la actividad única. */
-private enum class Pantalla { CATALOGO, FUENTES, CONEXIONES, GUIA, GUIAS, AJUSTES, REPRODUCTOR }
+private enum class Pantalla { CATALOGO, FUENTES, CONEXIONES, GUIA, GUIAS, AJUSTES, RECUPERACION, REPRODUCTOR }
 
 /** Única actividad del canario de E1-C. */
 @AndroidEntryPoint
@@ -100,86 +102,18 @@ class MainActivity : ComponentActivity() {
                                 pantalla = Pantalla.REPRODUCTOR
                             },
                         )
-                    Pantalla.FUENTES -> {
-                        val fuentesViewModel: FuentesViewModel = hiltViewModel()
-                        val fuentesEstado by fuentesViewModel.estado.collectAsStateWithLifecycle()
-                        FuentesScreen(
-                            estado = fuentesEstado,
-                            onActualizar = fuentesViewModel::actualizar,
-                            onAbrirConexiones = { pantalla = Pantalla.CONEXIONES },
+                    Pantalla.FUENTES ->
+                        PantallaFuentes(onAbrirConexiones = { pantalla = Pantalla.CONEXIONES }, onVolver = { pantalla = Pantalla.CATALOGO })
+                    Pantalla.CONEXIONES -> PantallaConexiones(onVolver = { pantalla = Pantalla.FUENTES })
+                    Pantalla.GUIA ->
+                        PantallaGuia(onAbrirAdministracion = { pantalla = Pantalla.GUIAS }, onVolver = { pantalla = Pantalla.CATALOGO })
+                    Pantalla.GUIAS -> PantallaGuias(onVolver = { pantalla = Pantalla.GUIA })
+                    Pantalla.AJUSTES ->
+                        PantallaAjustes(
+                            onAbrirRecuperacion = { pantalla = Pantalla.RECUPERACION },
                             onVolver = { pantalla = Pantalla.CATALOGO },
                         )
-                    }
-                    Pantalla.CONEXIONES -> {
-                        val conexionesViewModel: ConexionesViewModel = hiltViewModel()
-                        val conexionesEstado by conexionesViewModel.estado.collectAsStateWithLifecycle()
-                        ConexionesScreen(
-                            estado = conexionesEstado,
-                            onVolver = { pantalla = Pantalla.FUENTES },
-                            onCrearXtream = conexionesViewModel::crearXtream,
-                            onEditarXtream = conexionesViewModel::editarXtream,
-                            onCrearM3U = conexionesViewModel::crearM3U,
-                            onEditarM3U = conexionesViewModel::editarM3U,
-                            onEliminar = conexionesViewModel::eliminar,
-                            onActivar = conexionesViewModel::activar,
-                            onDesactivar = conexionesViewModel::desactivar,
-                            onProbar = conexionesViewModel::probar,
-                            onActualizarLista = conexionesViewModel::actualizarLista,
-                            onActualizarGuia = conexionesViewModel::actualizarGuia,
-                            onCargarDetalle = conexionesViewModel::cargarDetalle,
-                            onLimpiarDetalle = conexionesViewModel::limpiarDetalle,
-                        )
-                    }
-                    Pantalla.GUIA -> {
-                        val guiaViewModel: GuiaViewModel = hiltViewModel()
-                        val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
-                        val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
-                        key(programasFlow) {
-                            val programas = programasFlow.collectAsLazyPagingItems()
-                            GuiaScreen(
-                                estado = guiaEstado,
-                                programas = programas,
-                                onSeleccionarFuente = guiaViewModel::seleccionarFuente,
-                                onAbrirCanal = guiaViewModel::abrirCanal,
-                                onVolverAlListado = guiaViewModel::volverAlListado,
-                                onAbrirDetalle = guiaViewModel::abrirDetalle,
-                                onCerrarDetalle = guiaViewModel::cerrarDetalle,
-                                onConfirmarAsociacion = guiaViewModel::confirmarAsociacion,
-                                onEditarAsociacion = guiaViewModel::editarAsociacion,
-                                onRevocarAsociacion = guiaViewModel::revocarAsociacion,
-                                onReintentar = guiaViewModel::recargar,
-                                onBuscarCanales = guiaViewModel::buscarCanales,
-                                onAbrirAdministracion = { pantalla = Pantalla.GUIAS },
-                                onVolver = { pantalla = Pantalla.CATALOGO },
-                            )
-                        }
-                    }
-                    Pantalla.GUIAS -> {
-                        val guiasViewModel: GuiasAdministracionViewModel = hiltViewModel()
-                        val guiasEstado by guiasViewModel.estado.collectAsStateWithLifecycle()
-                        GuiasAdministracionScreen(
-                            estado = guiasEstado,
-                            onVolver = { pantalla = Pantalla.GUIA },
-                            onCrear = guiasViewModel::crear,
-                            onEditar = guiasViewModel::editar,
-                            onEliminar = guiasViewModel::eliminar,
-                            onCambiarActiva = guiasViewModel::cambiarActiva,
-                            onActualizarAhora = guiasViewModel::actualizarAhora,
-                        )
-                    }
-                    Pantalla.AJUSTES -> {
-                        val ajustesViewModel: AjustesViewModel = hiltViewModel()
-                        val ajustesEstado by ajustesViewModel.estado.collectAsStateWithLifecycle()
-                        AjustesScreen(
-                            estado = ajustesEstado,
-                            onBuscar = ajustesViewModel::buscar,
-                            onCambiarCanal = ajustesViewModel::cambiarCanal,
-                            onInstalar = ajustesViewModel::instalar,
-                            onActualizarPermiso = ajustesViewModel::actualizarPermiso,
-                            onOlvidarAviso = ajustesViewModel::olvidarAviso,
-                            onVolver = { pantalla = Pantalla.CATALOGO },
-                        )
-                    }
+                    Pantalla.RECUPERACION -> PantallaRecuperacion(onVolver = { pantalla = Pantalla.AJUSTES })
                     Pantalla.REPRODUCTOR ->
                         ReproductorScreen(
                             canalId = canalReproduciendo,
@@ -189,6 +123,125 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+@Composable
+private fun PantallaFuentes(
+    onAbrirConexiones: () -> Unit,
+    onVolver: () -> Unit,
+) {
+    val fuentesViewModel: FuentesViewModel = hiltViewModel()
+    val fuentesEstado by fuentesViewModel.estado.collectAsStateWithLifecycle()
+    FuentesScreen(
+        estado = fuentesEstado,
+        onActualizar = fuentesViewModel::actualizar,
+        onAbrirConexiones = onAbrirConexiones,
+        onVolver = onVolver,
+    )
+}
+
+@Composable
+private fun PantallaConexiones(onVolver: () -> Unit) {
+    val conexionesViewModel: ConexionesViewModel = hiltViewModel()
+    val conexionesEstado by conexionesViewModel.estado.collectAsStateWithLifecycle()
+    ConexionesScreen(
+        estado = conexionesEstado,
+        onVolver = onVolver,
+        onCrearXtream = conexionesViewModel::crearXtream,
+        onEditarXtream = conexionesViewModel::editarXtream,
+        onCrearM3U = conexionesViewModel::crearM3U,
+        onEditarM3U = conexionesViewModel::editarM3U,
+        onEliminar = conexionesViewModel::eliminar,
+        onActivar = conexionesViewModel::activar,
+        onDesactivar = conexionesViewModel::desactivar,
+        onProbar = conexionesViewModel::probar,
+        onActualizarLista = conexionesViewModel::actualizarLista,
+        onActualizarGuia = conexionesViewModel::actualizarGuia,
+        onCargarDetalle = conexionesViewModel::cargarDetalle,
+        onLimpiarDetalle = conexionesViewModel::limpiarDetalle,
+    )
+}
+
+@Composable
+private fun PantallaGuia(
+    onAbrirAdministracion: () -> Unit,
+    onVolver: () -> Unit,
+) {
+    val guiaViewModel: GuiaViewModel = hiltViewModel()
+    val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
+    val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
+    key(programasFlow) {
+        val programas = programasFlow.collectAsLazyPagingItems()
+        GuiaScreen(
+            estado = guiaEstado,
+            programas = programas,
+            onSeleccionarFuente = guiaViewModel::seleccionarFuente,
+            onAbrirCanal = guiaViewModel::abrirCanal,
+            onVolverAlListado = guiaViewModel::volverAlListado,
+            onAbrirDetalle = guiaViewModel::abrirDetalle,
+            onCerrarDetalle = guiaViewModel::cerrarDetalle,
+            onConfirmarAsociacion = guiaViewModel::confirmarAsociacion,
+            onEditarAsociacion = guiaViewModel::editarAsociacion,
+            onRevocarAsociacion = guiaViewModel::revocarAsociacion,
+            onReintentar = guiaViewModel::recargar,
+            onBuscarCanales = guiaViewModel::buscarCanales,
+            onAbrirAdministracion = onAbrirAdministracion,
+            onVolver = onVolver,
+        )
+    }
+}
+
+@Composable
+private fun PantallaGuias(onVolver: () -> Unit) {
+    val guiasViewModel: GuiasAdministracionViewModel = hiltViewModel()
+    val guiasEstado by guiasViewModel.estado.collectAsStateWithLifecycle()
+    GuiasAdministracionScreen(
+        estado = guiasEstado,
+        onVolver = onVolver,
+        onCrear = guiasViewModel::crear,
+        onEditar = guiasViewModel::editar,
+        onEliminar = guiasViewModel::eliminar,
+        onCambiarActiva = guiasViewModel::cambiarActiva,
+        onActualizarAhora = guiasViewModel::actualizarAhora,
+    )
+}
+
+@Composable
+private fun PantallaAjustes(
+    onAbrirRecuperacion: () -> Unit,
+    onVolver: () -> Unit,
+) {
+    val ajustesViewModel: AjustesViewModel = hiltViewModel()
+    val ajustesEstado by ajustesViewModel.estado.collectAsStateWithLifecycle()
+    AjustesScreen(
+        estado = ajustesEstado,
+        onBuscar = ajustesViewModel::buscar,
+        onCambiarCanal = ajustesViewModel::cambiarCanal,
+        onInstalar = ajustesViewModel::instalar,
+        onActualizarPermiso = ajustesViewModel::actualizarPermiso,
+        onOlvidarAviso = ajustesViewModel::olvidarAviso,
+        onAbrirRecuperacion = onAbrirRecuperacion,
+        onVolver = onVolver,
+    )
+}
+
+@Composable
+private fun PantallaRecuperacion(onVolver: () -> Unit) {
+    val recuperacionViewModel: RecuperacionHmacViewModel = hiltViewModel()
+    val recuperacionEstado by recuperacionViewModel.estado.collectAsStateWithLifecycle()
+    RecuperacionHmacScreen(
+        estado = recuperacionEstado,
+        onSolicitarPreparacion = recuperacionViewModel::solicitarPreparacion,
+        onCancelarConfirmacion = recuperacionViewModel::cancelarConfirmacion,
+        onConfirmarPreparacion = recuperacionViewModel::confirmarPreparacion,
+        onCambiarBorrador = recuperacionViewModel::cambiarBorrador,
+        onReingresar = recuperacionViewModel::reingresarPendiente,
+        onElegirArchivo = recuperacionViewModel::elegirArchivoParaLista,
+        onCancelarReimportacion = recuperacionViewModel::cancelarReimportacion,
+        onConfirmarReimportacion = recuperacionViewModel::confirmarReimportacion,
+        onOlvidarAviso = recuperacionViewModel::olvidarAviso,
+        onVolver = onVolver,
+    )
 }
 
 @Composable

@@ -1,0 +1,3 @@
+# Fixtures verificados por SHA-256: se conservan con LF byte a byte.
+core/src/test/resources/fixtures/** text eol=lf
+tools/unicode/*.txt text eol=lf

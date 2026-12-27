@@ -1,0 +1,56 @@
+# Rediseño UI CoperNicoTV
+
+Rama: `feat/rediseno-ui` (desde `feat/filtros-pais-categoria`). Runner JVM: `./gradlew :app:testDebugUnitTest` / `:core:test`. Entrega: `ask-on-risk`.
+Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando captura del usuario):
+- PASO 0 — Diagnóstico EPG XMLTV (puerto, HTTP, gzip, tamaño, `tvg-id`, zona horaria).
+- PASO 1 — Tema oscuro por defecto; claro con los mismos tokens adaptados y buen contraste.
+- PASO 2 — Inicio y tarjetas de canal.
+- PASO 3 — Mejora de «Asociaciones por resolver» en la Guía (paso aparte, TDD y GGA).
+- PASO 4 — Guía nueva en cuadrícula horaria.
+- PASO 5 — Reproductor con controles grandes y translúcidos.
+
+## Specs
+
+- **S1 — Diagnóstico EPG primero.** Antes del rediseño, investigar por qué la guía XMLTV introducida por el usuario en la app no se ve y corregirlo: «encontrar por qué la guía XMLTV desde su conexión no carga, corregir y test con XMLTV de ejemplo». No pedir claves ni escribir credenciales, URLs ni secretos en logs, tests, informes ni git.
+- **S2 — Errores claros en español.** La app muestra un mensaje claro en español por causa (sin conexión, timeout, HTTP 4xx/5xx, guía vacía, contenido inválido, sin asociaciones, etc.).
+- **S3 — Tema.** Fuente única de colores; sin colores sueltos. Fondo `#0A0B14`, superficie `#141627`; azul eléctrico `#00A8FF` para foco/selección/botones; rojo `#FF1744` para directo/ahora/progreso; texto `#FFFFFF` y secundario `#A9AEC7`; paneles translúcidos 70–85 % con borde fino y brillo azul suave; degradado fondo azul oscuro→negro. Oscuro por defecto; claro conserva los mismos tokens.
+- **S4 — Inicio.** Barra superior con logo, búsqueda y Ajustes; navegación Canales/Guía/Favoritos/Ajustes (abajo en móvil, lateral en TV); País y Categoría en una fila; si falta `tvg-country`, derivar de `group-title` con formato `"País | Categoría"`; abrir/importar/renombrar/eliminar/actualizar/reportar van a Ajustes > Mis listas; lista vacía muestra «Agregar lista».
+- **S5 — Tarjetas de canal.** Logo, nombre, programa actual y barra de progreso; cuadrícula adaptativa 2–3 columnas móvil y 4–6 TV; sin logo o fallo → iniciales sobre degradado; foco → borde azul, brillo y escala 1.05; logos cacheados y perezosos; fluido con 5.000 canales; nunca registrar URLs; D-pad y toque; objetivos ≥48 dp; textos en español; no romper favoritos, ocultos, historial ni reproducción.
+- **S6 — Guía nueva.** Cuadrícula horaria; canales con logo a la izquierda y programas a lo largo del tiempo; línea roja de «ahora»; botón «Ir a ahora»; selector de día; tarjeta de detalle del programa; filtro de categoría y favoritos; canales sin guía muestran «Sin información».
+- **S7 — Reproductor.** Controles translúcidos con iconos grandes: atrás, canal anterior, play/pausa, siguiente, favorito, lista, audio y subtítulos, aspecto, diagnóstico; zona superior con logo, canal, programa actual y siguiente; controles autoocultos y reaparecen con toque o mando; botón «Reintentar» ante fallo; estilo azul/rojo, brillo de foco y mínimo 48 dp.
+- **S8 — Proceso.** Engram para contexto/decisiones, CodeGraph antes de leer archivos, Context7 antes de librerías, TDD para lógica, GGA antes de commits, commits convencionales; nunca ejecutar la suite instrumentada; nunca instalar en teléfono; compilar/instalar/abrir solo en emulador `emulator-5554`; tras cada paso esperar captura del usuario.
+- **S9 — Diagnóstico XMLTV ampliado.** Antes del PASO 4, revisar por qué la guía XMLTV del usuario no carga: puerto, HTTP, gzip, tamaño, `tvg-id` y zona horaria; el usuario pone la URL en la app y no se piden ni registran claves.
+- **S10 — Asociaciones por resolver (paso aparte, TDD y GGA).** Mostrar total pendiente, buscador y casillas de selección; botones «Confirmar todas», «Confirmar seleccionadas» y «Revocar seleccionadas», manteniendo Confirmar/Editar/Revocar de a una; separar coincidencias exactas de `tvg-id` de las dudosas y que «Confirmar todas» incluya solo las exactas; mostrar cuántas son antes de confirmar y permitir «Deshacer» después; confirmar en una transacción sin trabar la app con miles de canales y con progreso; cada fila en tarjeta con logo y nombre del canal de la guía para comparar; usable con control remoto; al confirmar, la guía se actualiza sola. Al terminar, instalar solo en el emulador, abrir y esperar captura.
+
+## Tasks
+
+- T1 · S1/S2 · inline · hecho (L2) · Diagnosticar EPG con datos reales del emulador sin exponer URL; identificar causa raíz.
+- T2 · S1/S2/S9 · inline · hecho (L3) · Corregir asociación automática de coincidencias inequívocas por `tvg-id`, reparar propuestas heurísticas heredadas, mensajes claros en español y recarga de la pantalla Guía al entrar; tests JVM con XMLTV de ejemplo.
+- T3 · S3 · pendiente (PASO 1) · Tokens de tema oscuro/claro y migración de pantallas.
+- T4 · S4/S5 · pendiente (PASO 2) · Inicio, navegación, Ajustes > Mis listas y tarjetas.
+- T5 · S10 · pendiente (PASO 3, aparte) · Asociaciones por resolver en lote con selección, exactas vs. dudosas, deshacer, transacción y progreso; tests y GGA.
+- T6 · S6 · pendiente (PASO 4) · Guía en cuadrícula horaria con logos, línea roja de ahora, «Ir a ahora» y ficha del programa.
+- T7 · S7 · pendiente (PASO 5) · Controles del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, autoocultado y «Reintentar».
+
+## Log
+
+### L1 — Pedido original
+
+Rediseño visual/UX de CoperNicoTV en rama `feat/rediseno-ui` desde `feat/filtros-pais-categoria`, en orden: diagnóstico EPG, tema, inicio y tarjetas, guía, reproductor; compilar e instalar solo en `emulator-5554`; esperar captura del usuario tras cada paso; explicar en español sencillo al final. No tocar archivos ajenos (`gradle.properties`, `INFORME-CoperNicoTV.md`, esquema `5.json`). Nunca pedir claves ni escribir credenciales/URLs/secretos en logs, tests, informes ni git.
+
+### L2 — Diagnóstico EPG (2026-12-27)
+
+- La fuente `zonacero` está `exitosa`: generación publicada 3 con 29.102 programas y 319 `channel id`.
+- Existen 169 asociaciones, todas `propuesta` / `heuristica`; `GuiaRepositorio.canalesConGuia` solo lista `confirmada`, por eso la pantalla Guía muestra «Ningún Canal tiene guía publicada» y 169 «Asociaciones por resolver» (164 coincidencias únicas por `tvg-id`, 155 ids XMLTV ambiguos por `tvg-id` duplicado en catálogo).
+- `GuiaViewModel` conserva estado viejo al entrar a la pestaña Guía (instancia de Activity retenida): muestra «No hay fuentes de guía configuradas» aunque la fuente ya existe hasta reiniciar la app.
+- Causa raíz: la heurística `HeuristicaAsociacionEpg` crea `propuesta` incluso cuando la coincidencia por `tvg-id` es única e inequívoca; el flujo exige confirmar 169 propuestas una a una y la guía queda vacía.
+- Corrección: confirmar automáticamente coincidencias únicas por `tvg-id` (mantener ambiguas sin asociar y respetar `revocada`), promover propuestas heurísticas existentes al reconciliar, recargar Guía al entrar y mensaje claro cuando no hay canales con guía.
+
+### L3 — Corrección EPG y ampliación del plan (2026-12-27)
+
+Pedido del usuario: continuar con PASO 1 (tema oscuro por defecto, claro con los mismos tokens adaptados y buen contraste); agregar al plan diagnóstico XMLTV antes del PASO 4 (puerto, HTTP, gzip, tamaño, `tvg-id`, zona horaria; la URL la pone el usuario y no se piden ni registran claves); PASO 4 con cuadrícula por horas, logos, línea roja de «ahora», botón «Ir a ahora» y ficha del programa; PASO 5 con botones del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, favorito, lista, audio/subtítulos, aspecto, «Reintentar» al fallar y autoocultado, usables con control remoto; tras cada paso instalar solo en el emulador y esperar captura. Paso aparte con TDD y GGA: mejorar «Asociaciones por resolver» con total pendiente, buscador, casillas, «Confirmar todas» (solo coincidencias exactas de `tvg-id`), «Confirmar seleccionadas», «Revocar seleccionadas», Confirmar/Editar/Revocar de a una, aviso de cantidad antes de confirmar y «Deshacer» después, transacción única sin trabar con miles de canales y con progreso, filas en tarjeta con logo y nombre del canal de la guía, usable con control remoto y actualización automática de la Guía al confirmar; instalar solo en el emulador, abrir y esperar captura.
+
+- Implementado en T2: `HeuristicaAsociacionEpg.proponer` confirma automáticamente `tvg-id` único normalizado (trim+minúsculas), promueve propuestas heurísticas heredadas del mismo canal y no toca manuales, revocadas, sospechosas, ambiguas ni con señales contradictorias; `EpgRepositorio.reconciliarAsociaciones` descarta actualizaciones de estabilidad superadas por la promoción; `AsociacionRepositorio.confirmarPropuestasUnicas` repara guías ya publicadas al cargar la Guía; `GuiaViewModel.cargar()` la invoca antes de consultar canales con guía; `MainActivity` recarga la Guía al entrar; `MensajesErrorGuia` traduce todos los códigos a español y se usa en Guía, administración y conexiones.
+- Tests: `EstabilidadAsociacionTest` (coincidencia única confirmada, promoción heredada, manual intacta), `EpgRepositorioTest` (auto-confirmación y publicación, ambigua no asocia, edición manual conservada, revocada no se recrea, reparación de propuesta heredada, regresión con XMLTV de ejemplo de dos canales únicos), `GuiaViewModelTest` (guía visible sin confirmar, reparación al cargar, sospechosa y resolución manual), `MensajesErrorGuiaTest`; `GuiaUiTest` actualizado para auto-confirmación y revocación de sospechosa.
+- Verificación local: `:core:test`, tests JVM focalizados de `:app`, `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. La suite JVM completa de `:app` agota la memoria virtual de Windows en `ActualizacionGrandeTest` (147.000 canales), limitación del entorno; no se ejecutó la suite instrumentada.
+- Próximo paso: commit de T2, instalar APK en `emulator-5554`, abrir la app y esperar captura antes de iniciar PASO 1 (tema).

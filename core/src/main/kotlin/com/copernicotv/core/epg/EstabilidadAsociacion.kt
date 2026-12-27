@@ -306,13 +306,20 @@ object EstabilidadAsociacion {
 }
 
 /**
- * Heurística de propuesta por `tvg-id` (S27a).
+ * Heurística de asociación por `tvg-id` (S27a, DC-06).
  *
- * Solo propone cuando exactamente un Canal del catálogo declara el mismo
- * `tvg-id` que el `channel id` XMLTV. Una coincidencia múltiple es ambigua y no
- * crea propuesta. Nunca recrea una Asociación revocada.
+ * Cuando exactamente un Canal del catálogo declara el mismo `tvg-id` que el
+ * `channel id` XMLTV (sin distinguir mayúsculas), la coincidencia es
+ * inequívoca y la Asociación se confirma automáticamente: no exige que el
+ * usuario confirme cientos de propuestas para ver la guía. Una coincidencia
+ * múltiple es ambigua y no asocia. Las propuestas heurísticas heredadas de
+ * importaciones anteriores se promueven a confirmadas si siguen siendo únicas.
+ * Nunca recrea ni modifica una Asociación revocada, sospechosa o manual.
  */
 object HeuristicaAsociacionEpg {
+    /** Motivo persistido para distinguir la confirmación automática de una manual. */
+    const val MOTIVO_CONFIRMADA_AUTOMATICA = "confirmada_automatica_tvg_id"
+
     fun proponer(
         fuenteGuiaId: Long,
         canales: List<CanalAsociable>,
@@ -320,31 +327,69 @@ object HeuristicaAsociacionEpg {
         existentes: List<AsociacionActual>,
         ahora: Instant,
     ): List<ActualizacionAsociacion> {
-        val yaAsociados = existentes.map { it.channelIdTexto }.toSet()
-        val porTvgId =
-            canales
-                .mapNotNull { canal -> canal.tvgId?.takeIf { it.isNotBlank() }?.let { it to canal } }
-                .groupBy({ it.first }, { it.second })
-        return observados
-            .filter { it.channelIdTexto !in yaAsociados }
-            .mapNotNull { observado ->
-                val candidatos = porTvgId[observado.channelIdTexto].orEmpty()
-                if (candidatos.size != 1) return@mapNotNull null
-                val canal = candidatos.single()
-                ActualizacionAsociacion(
-                    id = null,
-                    canalId = canal.id,
-                    fuenteGuiaId = fuenteGuiaId,
-                    channelIdTexto = observado.channelIdTexto,
-                    estado = EstadoAsociacion.PROPUESTA,
-                    origen = OrigenAsociacion.HEURISTICA,
-                    huellaVersion = HuellaAsociacion.VERSION,
-                    huellaValor = observado.resultadoHuella.huella,
-                    senales = observado.resultadoHuella.senales,
-                    ultimaObservacion = ahora,
-                )
-            }
+        val porTvgId = agruparPorTvgId(canales)
+        val existentesPorCanal = existentes.groupBy { normalizar(it.channelIdTexto) }
+        return observados.mapNotNull { observado ->
+            val canal = candidatoUnico(porTvgId, observado.channelIdTexto) ?: return@mapNotNull null
+            val previas = existentesPorCanal[normalizar(observado.channelIdTexto)].orEmpty()
+            if (previas.size > 1) return@mapNotNull null
+            val existente = previas.singleOrNull()
+            if (existente != null && !esPropuestaHeuristicaDe(existente, canal.id)) return@mapNotNull null
+            crearConfirmacion(
+                fuenteGuiaId = fuenteGuiaId,
+                observado = observado,
+                canal = canal,
+                existente = existente,
+                ahora = ahora,
+            )
+        }
     }
+
+    private fun agruparPorTvgId(canales: List<CanalAsociable>): Map<String, List<CanalAsociable>> =
+        canales
+            .mapNotNull { canal ->
+                val tvgId = canal.tvgId?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                normalizar(tvgId) to canal
+            }
+            .groupBy({ it.first }, { it.second })
+
+    private fun candidatoUnico(
+        porTvgId: Map<String, List<CanalAsociable>>,
+        channelIdTexto: String,
+    ): CanalAsociable? = porTvgId[normalizar(channelIdTexto)]?.singleOrNull()
+
+    private fun esPropuestaHeuristicaDe(
+        existente: AsociacionActual,
+        canalId: Long,
+    ): Boolean =
+        existente.estado == EstadoAsociacion.PROPUESTA &&
+            existente.origen == OrigenAsociacion.HEURISTICA &&
+            existente.canalId == canalId
+
+    @Suppress("LongParameterList")
+    private fun crearConfirmacion(
+        fuenteGuiaId: Long,
+        observado: ObservacionCanalGuia,
+        canal: CanalAsociable,
+        existente: AsociacionActual?,
+        ahora: Instant,
+    ): ActualizacionAsociacion =
+        ActualizacionAsociacion(
+            id = existente?.id,
+            canalId = canal.id,
+            fuenteGuiaId = fuenteGuiaId,
+            channelIdTexto = observado.channelIdTexto,
+            estado = EstadoAsociacion.CONFIRMADA,
+            origen = OrigenAsociacion.HEURISTICA,
+            huellaVersion = HuellaAsociacion.VERSION,
+            huellaValor = observado.resultadoHuella.huella,
+            senales = observado.resultadoHuella.senales,
+            motivo = MOTIVO_CONFIRMADA_AUTOMATICA,
+            confirmadaEn = ahora,
+            ultimaObservacion = ahora,
+        )
+
+    private fun normalizar(texto: String): String = texto.trim().lowercase()
 }
 
 /** Operaciones manuales de reconfirmación, edición y revocación (DC-06). */

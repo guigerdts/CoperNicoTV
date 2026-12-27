@@ -454,20 +454,7 @@ class AdministracionGuiaRepositorio
 
             fun transitorio(codigo: String): Boolean = codigo in TRANSITORIOS
 
-            fun mensajeDe(codigo: String): String =
-                when (codigo) {
-                    "timeout" -> "El servidor no respondió a tiempo"
-                    "sin_conexion" -> "No se pudo conectar con el servidor"
-                    "dns_no_resuelto" -> "El nombre del servidor no se pudo resolver"
-                    "conexion_rechazada" -> "El servidor rechazó la conexión"
-                    "http_4xx" -> "El servidor rechazó la solicitud de la guía"
-                    "http_5xx" -> "El servidor de la guía devolvió un error"
-                    "bloqueo_http" -> "La conexión sin cifrar está bloqueada"
-                    "esquema_no_admitido" -> "La URL debe usar http o https"
-                    "sin_url" -> "La guía no tiene una URL guardada"
-                    "guia_vacia" -> "La guía descargada está vacía"
-                    else -> "La guía no se pudo procesar"
-                }
+            fun mensajeDe(codigo: String): String = MensajesErrorGuia.mensaje(codigo)
         }
     }
 

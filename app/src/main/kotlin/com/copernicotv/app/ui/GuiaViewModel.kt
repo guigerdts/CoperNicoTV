@@ -170,6 +170,10 @@ class GuiaViewModel
                     val ahora = reloj()
                     val canales =
                         if (seleccionada != null) {
+                            // Repara propuestas heurísticas heredadas antes de
+                            // listar; sin esto una guía ya publicada sigue
+                            // apareciendo vacía hasta reimportar el XMLTV.
+                            asociaciones.confirmarPropuestasUnicas(seleccionada)
                             guia.canalesConGuia(seleccionada, ahora)
                         } else {
                             emptyList()

@@ -39,6 +39,7 @@ import com.copernicotv.app.R
 import com.copernicotv.app.data.ConexionVista
 import com.copernicotv.app.data.FormularioGuia
 import com.copernicotv.app.data.GuiaAdministrada
+import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.core.conexion.TipoConexion
 import java.time.Instant
 import java.time.ZoneId
@@ -261,7 +262,7 @@ private fun TarjetaGuia(
                 ),
         )
         guia.ultimoErrorCodigo?.let { codigo ->
-            Text(text = stringResource(R.string.guias_ultimo_error, codigo))
+            Text(text = stringResource(R.string.guias_ultimo_error, MensajesErrorGuia.mensaje(codigo)))
         }
         if (guia.intentosFallidos > 0) {
             Text(text = stringResource(R.string.guias_intentos, guia.intentosFallidos))

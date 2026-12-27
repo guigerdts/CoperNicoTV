@@ -39,6 +39,8 @@ import java.time.Instant
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class EpgRepositorioTest {
+    private var fuentesCreadas = 0
+
     private lateinit var db: AppDatabase
     private lateinit var repositorio: EpgRepositorio
     private val claves = ClavesEnMemoria()
@@ -217,29 +219,33 @@ class EpgRepositorioTest {
         }
 
     @Test
-    fun `una importacion propone la asociacion por tvgid y la confirmacion la publica`() =
+    fun `una importacion confirma automaticamente la asociacion unica por tvgid y publica la guia`() =
         runBlocking {
             val fuenteGuiaId = sembrarFuenteGuia()
             val canalId = sembrarCanal(tvgId = "c1")
 
-            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Uno")))
+            importar(
+                fuenteGuiaId,
+                xml(
+                    canal("c1", "Canal Uno"),
+                    programa("c1", "Actual", hora = 0) + programa("c1", "Siguiente", hora = 1),
+                ),
+            )
 
-            val propuesta = db.asociacionDao().porFuente(fuenteGuiaId).single()
-            assertEquals(EstadoAsociacion.PROPUESTA.valor, propuesta.estado)
-            assertEquals(canalId, propuesta.canalId)
-
-            val asociaciones = AsociacionRepositorio(db)
-            asociaciones.reloj = { AHORA }
-            val confirmada = asociaciones.confirmar(propuesta.id)
-            assertEquals(EstadoAsociacion.CONFIRMADA, confirmada?.estado)
+            val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
+            assertEquals(EstadoAsociacion.CONFIRMADA.valor, asociacion.estado)
+            assertEquals(OrigenAsociacion.HEURISTICA.valor, asociacion.origen)
+            assertEquals(canalId, asociacion.canalId)
+            assertEquals(AHORA, asociacion.confirmadaEn)
 
             val guia = GuiaRepositorio(db)
             val fila = guia.actualYSiguiente(canalId, fuenteGuiaId, AHORA)
             assertNotNull(fila)
-            assertEquals("Uno", fila?.actual?.titulo)
-            assertNull(fila?.siguiente)
+            assertEquals("Actual", fila?.actual?.titulo)
+            assertEquals("Siguiente", fila?.siguiente?.titulo)
+            assertEquals(1, guia.canalesConGuia(fuenteGuiaId, AHORA).size)
             assertEquals(
-                1,
+                2,
                 guia.programas(
                     canalId = canalId,
                     desde = AHORA.minusSeconds(60),
@@ -248,40 +254,69 @@ class EpgRepositorioTest {
                 ).size,
             )
 
+            val asociaciones = AsociacionRepositorio(db)
+            asociaciones.reloj = { AHORA }
             val otroCanal = sembrarCanal(tvgId = "c2", nombre = "Canal Dos")
-            val editada = asociaciones.editar(propuesta.id, otroCanal)
+            val editada = asociaciones.editar(asociacion.id, otroCanal)
             assertEquals(EstadoAsociacion.CONFIRMADA, editada?.estado)
             assertEquals(otroCanal, editada?.canalId)
-            val revocada = asociaciones.revocar(propuesta.id)
+            assertEquals(OrigenAsociacion.MANUAL, editada?.origen)
+            val revocada = asociaciones.revocar(asociacion.id)
             assertEquals(EstadoAsociacion.REVOCADA, revocada?.estado)
         }
 
     @Test
-    fun `la propuesta se ofrece para resolver y la reimportacion conserva la confirmacion manual`() =
+    fun `una coincidencia ambigua no asocia y la unica se confirma en la misma importacion`() =
+        runBlocking {
+            val fuenteGuiaId = sembrarFuenteGuia()
+            sembrarCanal(tvgId = "c1", nombre = "Canal Uno A")
+            sembrarCanal(tvgId = "c1", nombre = "Canal Uno B")
+            val unico = sembrarCanal(tvgId = "c2", nombre = "Canal Dos")
+
+            importar(
+                fuenteGuiaId,
+                xml(
+                    canal("c1", "Canal Uno") + canal("c2", "Canal Dos"),
+                    programa("c1", "Programa ambiguo") + programa("c2", "Programa unico"),
+                ),
+            )
+
+            val filas = db.asociacionDao().porFuente(fuenteGuiaId)
+            assertEquals(1, filas.size)
+            assertEquals("c2", filas.single().channelIdTexto)
+            assertEquals(EstadoAsociacion.CONFIRMADA.valor, filas.single().estado)
+            assertEquals(unico, filas.single().canalId)
+
+            val canales = GuiaRepositorio(db).canalesConGuia(fuenteGuiaId, AHORA)
+            assertEquals(1, canales.size)
+            assertEquals(unico, canales.single().canal.canalId)
+            assertEquals("Programa unico", canales.single().actual?.titulo)
+        }
+
+    @Test
+    fun `la reimportacion conserva la edicion manual de una asociacion confirmada`() =
         runBlocking {
             val fuenteGuiaId = sembrarFuenteGuia()
             sembrarCanal(tvgId = "c1")
             importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Uno")))
 
             val guia = GuiaRepositorio(db)
-            val pendiente = guia.asociacionesParaResolver(fuenteGuiaId).single()
-            assertEquals("c1", pendiente.channelIdTexto)
-            assertEquals(EstadoAsociacion.PROPUESTA.valor, pendiente.estado)
+            assertTrue(guia.asociacionesParaResolver(fuenteGuiaId).isEmpty())
 
             val asociaciones = AsociacionRepositorio(db)
             asociaciones.reloj = { AHORA }
-            val propuesta = db.asociacionDao().porFuente(fuenteGuiaId).single()
-            asociaciones.confirmar(propuesta.id)
+            val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
             val otroCanal = sembrarCanal(tvgId = "c2", nombre = "Canal Dos")
-            asociaciones.editar(propuesta.id, otroCanal)
+            asociaciones.editar(asociacion.id, otroCanal)
 
             importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Dos")))
 
-            val vista = asociaciones.porId(propuesta.id)
+            val vista = asociaciones.porId(asociacion.id)
             assertEquals(EstadoAsociacion.CONFIRMADA, vista?.estado)
             assertEquals(OrigenAsociacion.MANUAL, vista?.origen)
             assertEquals(otroCanal, vista?.canalId)
             assertTrue(guia.asociacionesParaResolver(fuenteGuiaId).isEmpty())
+            assertEquals(otroCanal, guia.canalesConGuia(fuenteGuiaId, AHORA).single().canal.canalId)
         }
 
     @Test
@@ -293,8 +328,8 @@ class EpgRepositorioTest {
 
             val asociaciones = AsociacionRepositorio(db)
             asociaciones.reloj = { AHORA }
-            val propuesta = db.asociacionDao().porFuente(fuenteGuiaId).single()
-            asociaciones.revocar(propuesta.id)
+            val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
+            asociaciones.revocar(asociacion.id)
 
             importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Dos")))
 
@@ -302,6 +337,92 @@ class EpgRepositorioTest {
             assertEquals(1, filas.size)
             assertEquals(EstadoAsociacion.REVOCADA.valor, filas.single().estado)
             assertTrue(GuiaRepositorio(db).canalesConGuia(fuenteGuiaId, AHORA).isEmpty())
+        }
+
+    @Test
+    fun `una propuesta heuristica heredada se repara al confirmar las coincidencias unicas`() =
+        runBlocking {
+            val fuenteGuiaId = sembrarFuenteGuia()
+            sembrarCanal(tvgId = "c1")
+            importar(fuenteGuiaId, xml(canal("c1", "Canal Uno"), programa("c1", "Uno")))
+
+            // Simula una fila `propuesta` creada por versiones anteriores.
+            val fila = db.asociacionDao().porFuente(fuenteGuiaId).single()
+            db.asociacionDao().actualizar(
+                fila.copy(estado = EstadoAsociacion.PROPUESTA.valor, confirmadaEn = null),
+            )
+            val asociaciones = AsociacionRepositorio(db)
+            asociaciones.reloj = { AHORA }
+            assertEquals(1, asociaciones.confirmarPropuestasUnicas(fuenteGuiaId))
+
+            val reparada = db.asociacionDao().porId(fila.id)
+            assertEquals(EstadoAsociacion.CONFIRMADA.valor, reparada?.estado)
+            assertEquals(AHORA, reparada?.confirmadaEn)
+            assertEquals(1, GuiaRepositorio(db).canalesConGuia(fuenteGuiaId, AHORA).size)
+
+            // Si el tvg-id deja de ser único, una propuesta heredada no se confirma.
+            db.asociacionDao().actualizar(
+                fila.copy(estado = EstadoAsociacion.PROPUESTA.valor, confirmadaEn = null),
+            )
+            sembrarCanal(tvgId = "c1", nombre = "Canal Uno Duplicado")
+            assertEquals(0, asociaciones.confirmarPropuestasUnicas(fuenteGuiaId))
+            assertEquals(
+                EstadoAsociacion.PROPUESTA.valor,
+                db.asociacionDao().porId(fila.id)?.estado,
+            )
+        }
+
+    @Test
+    fun `regresion guia xmltv con tvgid unicos se publica sin confirmar a mano`() =
+        runBlocking {
+            val fuenteGuiaId = sembrarFuenteGuia()
+            val canalUno = sembrarCanal(tvgId = " Canal.Uno.pe ", nombre = "Canal Uno")
+            val canalDos = sembrarCanal(tvgId = "canal.dos.pe", nombre = "Canal Dos")
+            sembrarCanal(tvgId = "sin.guia.pe", nombre = "Canal Sin Guía")
+
+            val xmltv =
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <tv generator-info-name="CoperNicoTV-prueba">
+                  <channel id="canal.uno.pe">
+                    <display-name>Canal Uno</display-name>
+                  </channel>
+                  <channel id="Canal.Dos.pe">
+                    <display-name>Canal Dos</display-name>
+                  </channel>
+                  <channel id="canal.guia.sin.catalogo">
+                    <display-name>Canal fuera del catálogo</display-name>
+                  </channel>
+                  ${programa("canal.uno.pe", "Uno actual", hora = 0)}
+                  ${programa("canal.uno.pe", "Uno siguiente", hora = 1)}
+                  ${programa("Canal.Dos.pe", "Dos actual", hora = 0)}
+                  ${programa("canal.guia.sin.catalogo", "Programa huérfano", hora = 0)}
+                </tv>
+                """.trimIndent()
+
+            importar(fuenteGuiaId, xmltv)
+
+            val asociaciones = db.asociacionDao().porFuente(fuenteGuiaId)
+            assertEquals("Solo se asocian los canales presentes en el catálogo", 2, asociaciones.size)
+            assertTrue(
+                "Todas las coincidencias únicas deben quedar confirmadas",
+                asociaciones.all { it.estado == EstadoAsociacion.CONFIRMADA.valor },
+            )
+            assertEquals(canalUno, asociaciones.single { it.channelIdTexto == "canal.uno.pe" }.canalId)
+            assertEquals(canalDos, asociaciones.single { it.channelIdTexto == "Canal.Dos.pe" }.canalId)
+
+            val guia = GuiaRepositorio(db)
+            val publicados = guia.canalesConGuia(fuenteGuiaId, AHORA)
+            assertEquals(2, publicados.size)
+            assertEquals(
+                "Uno actual",
+                publicados.single { it.canal.canalId == canalUno }.actual?.titulo,
+            )
+            assertEquals(
+                "Dos actual",
+                publicados.single { it.canal.canalId == canalDos }.actual?.titulo,
+            )
+            assertTrue(guia.asociacionesParaResolver(fuenteGuiaId).isEmpty())
         }
 
     private suspend fun importar(
@@ -334,7 +455,7 @@ class EpgRepositorioTest {
         val fuenteId =
             db.fuenteDao().insertar(
                 FuenteEntity(
-                    nombre = "Fuente $tvgId",
+                    nombre = "Fuente $tvgId ${++fuentesCreadas}",
                     estado = "activa",
                     usarIntervaloGlobal = true,
                     creadoEn = AHORA,

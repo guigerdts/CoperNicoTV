@@ -164,20 +164,59 @@ class EstabilidadAsociacionTest {
     }
 
     @Test
-    fun `heuristica propone cuando tvg id coincide`() {
-        val propuestas =
+    fun `heuristica confirma cuando el tvg id coincide de forma unica`() {
+        val confirmaciones =
             HeuristicaAsociacionEpg.proponer(
                 fuenteGuiaId = 7,
-                canales = listOf(CanalAsociable(10, "canal-a"), CanalAsociable(11, "canal-b")),
+                canales = listOf(CanalAsociable(10, "Canal-A"), CanalAsociable(11, "canal-b")),
                 observados = listOf(observacion("canal-a"), observacion("canal-c")),
                 existentes = emptyList(),
                 ahora = ahora,
             )
-        assertEquals(1, propuestas.size)
-        assertEquals(10, propuestas.single().canalId)
-        assertEquals("canal-a", propuestas.single().channelIdTexto)
-        assertEquals(EstadoAsociacion.PROPUESTA, propuestas.single().estado)
-        assertEquals(OrigenAsociacion.HEURISTICA, propuestas.single().origen)
+        assertEquals(1, confirmaciones.size)
+        val confirmacion = confirmaciones.single()
+        assertEquals(10, confirmacion.canalId)
+        assertEquals("canal-a", confirmacion.channelIdTexto)
+        assertEquals(EstadoAsociacion.CONFIRMADA, confirmacion.estado)
+        assertEquals(OrigenAsociacion.HEURISTICA, confirmacion.origen)
+        assertEquals(HeuristicaAsociacionEpg.MOTIVO_CONFIRMADA_AUTOMATICA, confirmacion.motivo)
+        assertEquals(ahora, confirmacion.confirmadaEn)
+    }
+
+    @Test
+    fun `heuristica promueve una propuesta heuristica heredada a confirmada`() {
+        val heredada = asociacion(estado = EstadoAsociacion.PROPUESTA, origen = OrigenAsociacion.HEURISTICA)
+        val actualizaciones =
+            HeuristicaAsociacionEpg.proponer(
+                fuenteGuiaId = 7,
+                canales = listOf(CanalAsociable(10, "canal-a")),
+                observados = listOf(observacion("canal-a")),
+                existentes = listOf(heredada),
+                ahora = ahora,
+            )
+        val actualizacion = actualizaciones.single()
+        assertEquals(heredada.id, actualizacion.id)
+        assertEquals(EstadoAsociacion.CONFIRMADA, actualizacion.estado)
+        assertEquals(OrigenAsociacion.HEURISTICA, actualizacion.origen)
+        assertEquals(ahora, actualizacion.confirmadaEn)
+    }
+
+    @Test
+    fun `heuristica no toca una confirmada manual ni una confirmada historica`() {
+        val manual =
+            asociacion(
+                estado = EstadoAsociacion.CONFIRMADA,
+                origen = OrigenAsociacion.MANUAL,
+            )
+        val actualizaciones =
+            HeuristicaAsociacionEpg.proponer(
+                fuenteGuiaId = 7,
+                canales = listOf(CanalAsociable(10, "canal-a")),
+                observados = listOf(observacion("canal-a")),
+                existentes = listOf(manual),
+                ahora = ahora,
+            )
+        assertTrue(actualizaciones.isEmpty())
     }
 
     @Test

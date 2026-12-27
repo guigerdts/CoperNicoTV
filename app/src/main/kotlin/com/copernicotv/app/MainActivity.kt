@@ -10,6 +10,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,10 @@ class MainActivity : ComponentActivity() {
                         val guiaViewModel: GuiaViewModel = hiltViewModel()
                         val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
                         val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
+                        // El ViewModel sobrevive a la navegación: al volver a
+                        // Guía después de crear o actualizar una fuente hay que
+                        // releer las fuentes y la guía publicada.
+                        LaunchedEffect(Unit) { guiaViewModel.recargar() }
                         key(programasFlow) {
                             val programas = programasFlow.collectAsLazyPagingItems()
                             GuiaScreen(

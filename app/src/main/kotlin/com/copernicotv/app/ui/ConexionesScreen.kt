@@ -40,6 +40,7 @@ import com.copernicotv.app.data.DetalleConexion
 import com.copernicotv.app.data.FormularioM3U
 import com.copernicotv.app.data.FormularioXtream
 import com.copernicotv.app.data.GuiaAdministrada
+import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.core.conexion.DatosConexionM3U
 import com.copernicotv.core.conexion.EstadoConexion
 import com.copernicotv.core.conexion.FormatoSalidaXtream
@@ -342,7 +343,13 @@ private fun TarjetaConexion(
         guia?.let { fuente ->
             Text(text = stringResource(R.string.conexiones_guia_estado, fuente.estado))
             fuente.ultimoErrorCodigo?.let { codigo ->
-                Text(text = stringResource(R.string.conexiones_guia_error, codigo))
+                Text(
+                    text =
+                        stringResource(
+                            R.string.conexiones_guia_error,
+                            MensajesErrorGuia.mensaje(codigo),
+                        ),
+                )
             }
         }
         // FlowRow-like wrap: las acciones se apilan en filas de a dos para que a

@@ -125,9 +125,9 @@
     <string name="guia_volver">Volver</string>
     <string name="guia_volver_canales">Volver a canales</string>
     <string name="guia_cargando">Cargando guía…</string>
-    <string name="guia_error">No se pudo cargar la guía (%1$s).</string>
+    <string name="guia_error">No se pudo cargar la guía. %1$s</string>
     <string name="guia_sin_fuentes">No hay fuentes de guía configuradas.</string>
-    <string name="guia_sin_canales">Ningún Canal tiene guía publicada.</string>
+    <string name="guia_sin_canales">Todavía no hay canales con guía. Verifique la fuente de guía y que sus canales tengan el mismo ID de guía (tvg-id).</string>
     <string name="guia_sin_programas">No hay programas en esta ventana.</string>
     <string name="guia_ahora">Ahora: %1$s</string>
     <string name="guia_siguiente">Siguiente: %1$s</string>

@@ -42,9 +42,12 @@ import java.time.Instant
  * S2/S4/S5/S6/S7: el flujo de resolución de una Asociación desde el estado que
  * consume la pantalla, no desde una llamada directa al repositorio.
  *
- * La propuesta nace del camino real de importación XMLTV; el ViewModel la
- * publica en `pendientes`, y confirmar/editar/revocar cambia lo que la Guía
- * muestra. Room es real y en memoria; no se siembra la Asociación.
+ * La importación XMLTV con un `tvg-id` único confirma la Asociación
+ * automáticamente y la Guía se publica sin pasos manuales. Una Asociación
+ * `sospechosa` (por ejemplo, tras un cambio contradictorio de nombre en una
+ * reimportación) se ofrece en `pendientes`, y confirmar/editar/revocar cambia
+ * lo que la Guía muestra. Room es real y en memoria; no se siembra la
+ * Asociación.
  *
  * Las consultas suspendidas de Room corren en sus propios hilos, así que cada
  * paso espera el estado observable en lugar de avanzar un reloj virtual.
@@ -78,14 +81,58 @@ class GuiaViewModelTest {
     }
 
     @Test
-    fun `la propuesta se muestra y confirmarla publica actual siguiente y programas`() =
+    fun `una importacion unica se muestra sin confirmar manualmente`() =
         runBlocking {
             val datos = sembrar()
+            val viewModel = crearViewModel()
+            esperar { viewModel.estado.value.fuentes.isNotEmpty() && viewModel.estado.value.canales.size == 1 }
+
+            assertTrue("Una coincidencia unica no debe quedar pendiente", viewModel.estado.value.pendientes.isEmpty())
+            val fila = viewModel.estado.value.canales.single()
+            assertEquals(datos.canalUnoId, fila.canal.canalId)
+            assertEquals("Actual", fila.actual?.titulo)
+            assertEquals("Siguiente", fila.siguiente?.titulo)
+            assertEquals(
+                "La ventana publicada conserva los dos programas",
+                2,
+                guia.programas(
+                    canalId = datos.canalUnoId,
+                    desde = AHORA.minusSeconds(3600),
+                    hasta = AHORA.plusSeconds(7200),
+                    fuenteGuiaId = datos.fuenteGuiaId,
+                ).size,
+            )
+        }
+
+    @Test
+    fun `una propuesta heuristica heredada se repara al cargar la guia`() =
+        runBlocking {
+            val datos = sembrar()
+            val asociacion = db.asociacionDao().porId(datos.asociacionId)
+            requireNotNull(asociacion)
+            db.asociacionDao().actualizar(
+                asociacion.copy(estado = EstadoAsociacion.PROPUESTA.valor, confirmadaEn = null),
+            )
+
+            val viewModel = crearViewModel()
+            esperar { viewModel.estado.value.fuentes.isNotEmpty() && viewModel.estado.value.canales.size == 1 }
+
+            assertTrue(viewModel.estado.value.pendientes.isEmpty())
+            assertEquals(
+                EstadoAsociacion.CONFIRMADA.valor,
+                db.asociacionDao().porId(datos.asociacionId)?.estado,
+            )
+        }
+
+    @Test
+    fun `una asociacion sospechosa se muestra y confirmarla publica actual siguiente y programas`() =
+        runBlocking {
+            val datos = sembrarSospechosa()
             val viewModel = crearViewModel()
             esperar { viewModel.estado.value.pendientes.size == 1 }
 
             val pendiente = viewModel.estado.value.pendientes.single()
-            assertEquals("La propuesta debe llegar a la pantalla", EstadoAsociacion.PROPUESTA, pendiente.estado)
+            assertEquals("La sospechosa debe llegar a la pantalla", EstadoAsociacion.SOSPECHOSA, pendiente.estado)
             assertTrue("Sin confirmar no hay canal publicado", viewModel.estado.value.canales.isEmpty())
 
             viewModel.confirmarAsociacion(pendiente.id)
@@ -108,9 +155,9 @@ class GuiaViewModelTest {
         }
 
     @Test
-    fun `revocar la propuesta la quita y no publica el canal`() =
+    fun `revocar la asociacion pendiente la quita y no publica el canal`() =
         runBlocking {
-            val datos = sembrar()
+            val datos = sembrarSospechosa()
             val viewModel = crearViewModel()
             esperar { viewModel.estado.value.pendientes.size == 1 }
 
@@ -122,9 +169,9 @@ class GuiaViewModelTest {
         }
 
     @Test
-    fun `editar resuelve la propuesta al canal elegido y deja de publicar el anterior`() =
+    fun `editar resuelve la asociacion pendiente al canal elegido y deja de publicar el anterior`() =
         runBlocking {
-            val datos = sembrar()
+            val datos = sembrarSospechosa()
             val viewModel = crearViewModel()
             esperar { viewModel.estado.value.pendientes.size == 1 }
 
@@ -136,42 +183,38 @@ class GuiaViewModelTest {
         }
 
     @Test
-    fun `una importacion posterior conserva la confirmacion manual`() =
+    fun `una importacion posterior conserva la edicion manual`() =
         runBlocking {
             val datos = sembrar()
             val viewModel = crearViewModel()
-            esperar { viewModel.estado.value.pendientes.size == 1 }
-            val id = viewModel.estado.value.pendientes.single().id
+            esperar { viewModel.estado.value.canales.singleOrNull()?.canal?.canalId == datos.canalUnoId }
 
-            viewModel.confirmarAsociacion(id)
-            esperar { viewModel.estado.value.pendientes.isEmpty() }
-            viewModel.editarAsociacion(id, datos.canalDosId)
+            viewModel.editarAsociacion(datos.asociacionId, datos.canalDosId)
             esperar { viewModel.estado.value.canales.singleOrNull()?.canal?.canalId == datos.canalDosId }
 
             epg.importar(datos.fuenteGuiaId, ByteArrayInputStream(xml().toByteArray()))
 
-            val vista = AsociacionRepositorio(db).porId(id)
+            val vista = AsociacionRepositorio(db).porId(datos.asociacionId)
             assertEquals(EstadoAsociacion.CONFIRMADA, vista?.estado)
             assertEquals(OrigenAsociacion.MANUAL, vista?.origen)
             assertEquals(datos.canalDosId, vista?.canalId)
 
             val recargado = crearViewModel()
-            esperar { recargado.estado.value.fuentes.isNotEmpty() }
+            esperar { recargado.estado.value.canales.singleOrNull()?.canal?.canalId == datos.canalDosId }
             assertTrue(recargado.estado.value.pendientes.isEmpty())
-            assertEquals(datos.canalDosId, recargado.estado.value.canales.single().canal.canalId)
         }
 
     @Test
     fun `una revocada no se recrea al volver a importar`() =
         runBlocking {
-            val datos = sembrar()
+            val datos = sembrarSospechosa()
             val viewModel = crearViewModel()
             esperar { viewModel.estado.value.pendientes.size == 1 }
 
             viewModel.revocarAsociacion(viewModel.estado.value.pendientes.single().id)
             esperar { viewModel.estado.value.pendientes.isEmpty() }
 
-            epg.importar(datos.fuenteGuiaId, ByteArrayInputStream(xml().toByteArray()))
+            epg.importar(datos.fuenteGuiaId, ByteArrayInputStream(xml(nombreCanal = NOMBRE_ALTERNATIVO).toByteArray()))
 
             assertEquals(EstadoAsociacion.REVOCADA, AsociacionRepositorio(db).porId(datos.asociacionId)?.estado)
             val recargado = crearViewModel()
@@ -216,13 +259,32 @@ class GuiaViewModelTest {
             )
         epg.importar(fuenteGuiaId, ByteArrayInputStream(xml().toByteArray()))
         val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
-        assertEquals("El camino de importación crea la propuesta", EstadoAsociacion.PROPUESTA.valor, asociacion.estado)
+        assertEquals(
+            "El camino de importación confirma la coincidencia única",
+            EstadoAsociacion.CONFIRMADA.valor,
+            asociacion.estado,
+        )
         return Datos(
             fuenteGuiaId = fuenteGuiaId,
             canalUnoId = canalUnoId,
             canalDosId = canalDosId,
             asociacionId = asociacion.id,
         )
+    }
+
+    private suspend fun sembrarSospechosa(): Datos {
+        val datos = sembrar()
+        epg.importar(
+            datos.fuenteGuiaId,
+            ByteArrayInputStream(xml(nombreCanal = NOMBRE_ALTERNATIVO).toByteArray()),
+        )
+        val asociacion = db.asociacionDao().porFuente(datos.fuenteGuiaId).single()
+        assertEquals(
+            "La reimportación contradictoria debe pasar a sospechosa",
+            EstadoAsociacion.SOSPECHOSA.valor,
+            asociacion.estado,
+        )
+        return datos.copy(asociacionId = asociacion.id)
     }
 
     private suspend fun sembrarCanal(
@@ -243,7 +305,7 @@ class GuiaViewModelTest {
             ),
         )
 
-    private fun xml(): String {
+    private fun xml(nombreCanal: String = "Canal Uno"): String {
         val channelId = "c1"
         val actualInicio = AHORA.minusSeconds(1800)
         val actualFin = AHORA.plusSeconds(1800)
@@ -251,7 +313,7 @@ class GuiaViewModelTest {
         return """
             <?xml version="1.0" encoding="UTF-8"?>
             <tv>
-              <channel id="$channelId"><display-name>Canal Uno</display-name></channel>
+              <channel id="$channelId"><display-name>$nombreCanal</display-name></channel>
               <programme channel="$channelId" start="${texto(actualInicio)}" stop="${texto(actualFin)}">
                 <title>Actual</title>
               </programme>
@@ -290,5 +352,6 @@ class GuiaViewModelTest {
 
     private companion object {
         val AHORA: Instant = Instant.parse("2026-01-01T12:00:00Z")
+        const val NOMBRE_ALTERNATIVO = "Otro Nombre Totalmente Distinto"
     }
 }

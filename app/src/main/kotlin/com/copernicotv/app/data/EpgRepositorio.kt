@@ -297,7 +297,7 @@ class EpgRepositorio
             val dao = db.asociacionDao()
             val existentes = dao.porFuente(fuenteGuiaId).map { it.aModelo() }
             val actualizaciones = EstabilidadAsociacion.aplicar(existentes, observados, ahora)
-            val propuestas =
+            val heuristicas =
                 HeuristicaAsociacionEpg.proponer(
                     fuenteGuiaId = fuenteGuiaId,
                     canales = db.canalDao().todosConTvgId().map { CanalAsociable(it.id, it.tvgId) },
@@ -305,8 +305,12 @@ class EpgRepositorio
                     existentes = existentes,
                     ahora = ahora,
                 )
+            // La heurística pisa la transición de estabilidad de una propuesta
+            // heredada que ahora queda confirmada automáticamente.
+            val idsPromovidos = heuristicas.mapNotNull { it.id }.toSet()
+            val sinPromovidas = actualizaciones.filterNot { it.id != null && it.id in idsPromovidos }
 
-            for (actualizacion in actualizaciones + propuestas) {
+            for (actualizacion in sinPromovidas + heuristicas) {
                 if (actualizacion.eliminar) {
                     actualizacion.id?.let { dao.eliminar(it) }
                     continue

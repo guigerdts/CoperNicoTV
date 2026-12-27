@@ -68,6 +68,48 @@ class AsociacionRepositorio
             }
 
         /**
+         * Confirma propuestas heurísticas heredadas cuando el `tvg-id` del
+         * Canal coincide de forma única con el `channel id` de la guía.
+         *
+         * Las importaciones nuevas ya crean la Asociación confirmada; esto
+         * repara guías publicadas antes de ese cambio sin pedir al usuario que
+         * vuelva a descargar el XMLTV ni que confirme cada fila. Las
+         * coincidencias ambiguas, manuales, revocadas o sospechosas se dejan
+         * intactas. Devuelve cuántas filas se confirmaron.
+         */
+        suspend fun confirmarPropuestasUnicas(fuenteGuiaId: Long): Int {
+            val porTvgId =
+                db
+                    .canalDao()
+                    .todosConTvgId()
+                    .mapNotNull { canal ->
+                        canal.tvgId
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.lowercase()
+                            ?.let { clave -> clave to canal.id }
+                    }
+                    .groupBy({ it.first }, { it.second })
+            val ahora = reloj()
+            var confirmadas = 0
+            val propuestas =
+                db.asociacionDao().porFuente(fuenteGuiaId).filter { fila ->
+                    fila.estado == EstadoAsociacion.PROPUESTA.valor &&
+                        fila.origen == OrigenAsociacion.HEURISTICA.valor
+                }
+            for (fila in propuestas) {
+                val canalUnico = porTvgId[fila.channelIdTexto.trim().lowercase()]?.singleOrNull()
+                if (canalUnico == fila.canalId) {
+                    val existente = fila.aModelo()
+                    val actualizacion = OperacionesAsociacion.confirmar(existente, observacionDe(existente), ahora)
+                    db.asociacionDao().actualizar(actualizacion.aEntidad(ahora))
+                    confirmadas++
+                }
+            }
+            return confirmadas
+        }
+
+        /**
          * Opciones del selector de destino de una Asociación.
          *
          * H-05: consulta acotada y con solo `id`/`nombre`; nunca materializa el

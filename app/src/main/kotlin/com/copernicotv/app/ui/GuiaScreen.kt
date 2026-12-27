@@ -41,6 +41,7 @@ import com.copernicotv.app.data.AsociacionVista
 import com.copernicotv.app.data.CanalGuia
 import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.CanalOpcion
+import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.app.data.ProgramaGuia
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -287,7 +288,7 @@ private fun SelectorFuentes(
         )
         fuente.ultimoErrorCodigo?.let { codigo ->
             Text(
-                text = stringResource(R.string.guia_fuente_error, codigo),
+                text = stringResource(R.string.guia_fuente_error, MensajesErrorGuia.mensaje(codigo)),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -317,7 +318,7 @@ private fun MensajesGuia(
     val error = estado.error
     if (error != null) {
         Text(
-            text = stringResource(R.string.guia_error, error),
+            text = stringResource(R.string.guia_error, MensajesErrorGuia.mensaje(error)),
             modifier = Modifier.testTag(TAG_ERROR_GUIA),
         )
         Button(

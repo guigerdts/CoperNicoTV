@@ -23,7 +23,6 @@ import com.copernicotv.app.ui.TAG_GUIA
 import com.copernicotv.app.ui.TAG_SIN_GUIA
 import com.copernicotv.app.ui.tagAsociacionPendiente
 import com.copernicotv.app.ui.tagCanalGuia
-import com.copernicotv.app.ui.tagConfirmarAsociacion
 import com.copernicotv.app.ui.tagProgramaGuia
 import com.copernicotv.app.ui.tagRevocarAsociacion
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -40,13 +39,14 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 /**
- * S25, S26, S28 y S27d/S27e en el emulador: la propuesta creada por la
- * importación real se confirma o se revoca desde la pantalla Guía, y solo
- * después aparece el Canal con actual/siguiente y la vista temporal.
+ * S25, S26, S28 y S27d/S27e en el emulador: una importación con `tvg-id` único
+ * confirma la Asociación automáticamente y publica el Canal con
+ * actual/siguiente y la vista temporal sin pasos manuales; una Asociación
+ * `sospechosa` se ofrece para revocarla desde la pantalla Guía.
  *
  * La semilla recorre `EpgRepositorio.importar`, que es el camino de producción
- * que crea la Asociación `propuesta`; no se escribe la Asociación por DAO ni se
- * confirma por repositorio.
+ * que crea la Asociación; no se escribe la Asociación por DAO ni se confirma
+ * por repositorio.
  */
 @HiltAndroidTest
 class GuiaUiTest {
@@ -72,16 +72,10 @@ class GuiaUiTest {
     }
 
     @Test
-    fun laPropuestaSeConfirmaDesdeLaGuiaYPublicaActualSiguiente() {
+    fun laImportacionUnicaConfirmaYPublicaActualSiguiente() {
         val datos = runBlocking { sembrar() }
 
         abrirGuia()
-        esperarTag(tagAsociacionPendiente(datos.asociacionId))
-        composeRule.onNodeWithTag(tagAsociacionPendiente(datos.asociacionId)).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Estado: propuesta").onFirst().assertIsDisplayed()
-
-        composeRule.onNodeWithTag(tagConfirmarAsociacion(datos.asociacionId)).performClick()
-
         esperarTag(tagCanalGuia(datos.canalId))
         composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performScrollTo().assertIsDisplayed()
         composeRule.onAllNodesWithText("Ahora: Actual").onFirst().assertIsDisplayed()
@@ -97,11 +91,12 @@ class GuiaUiTest {
     }
 
     @Test
-    fun laPropuestaRevocadaSeQuitaYNoPublicaElCanal() {
-        val datos = runBlocking { sembrar() }
+    fun laAsociacionSospechosaSeRevocaDesdeLaGuiaYNoPublicaElCanal() {
+        val datos = runBlocking { sembrarSospechosa() }
 
         abrirGuia()
         esperarTag(tagAsociacionPendiente(datos.asociacionId))
+        composeRule.onAllNodesWithText("Estado: sospechosa").onFirst().assertIsDisplayed()
         composeRule.onNodeWithTag(tagRevocarAsociacion(datos.asociacionId)).performClick()
 
         composeRule.waitUntil(TIEMPO_ESPERA) {
@@ -131,7 +126,7 @@ class GuiaUiTest {
         assertEquals("La importación procesa los dos programas", 2, resumen.programas)
         val generacionId = requireNotNull(resumen.generacionId)
         val asociacion = db.asociacionDao().porFuente(fuenteGuiaId).single()
-        assertEquals("La importación crea la propuesta", "propuesta", asociacion.estado)
+        assertEquals("La importación confirma la coincidencia única", "confirmada", asociacion.estado)
         val programas =
             db.programaDao().enIntervalo(
                 generacionId = generacionId,
@@ -144,7 +139,24 @@ class GuiaUiTest {
             canalId = canalId,
             asociacionId = asociacion.id,
             programaActualId = programas.single { it.titulo == "Actual" }.id,
+            fuenteGuiaId = fuenteGuiaId,
+            ahora = ahora,
         )
+    }
+
+    private suspend fun sembrarSospechosa(): DatosGuia {
+        val datos = sembrar()
+        val repositorio = EpgRepositorio(db, IndiceHmacRepositorio(db, claves), preferenciasRetencion)
+        repositorio.importar(
+            fuenteGuiaId = datos.fuenteGuiaId,
+            entrada =
+                ByteArrayInputStream(
+                    xml(datos.ahora, nombreCanal = "Otro Nombre Totalmente Distinto").toByteArray(),
+                ),
+        )
+        val asociacion = db.asociacionDao().porId(datos.asociacionId)
+        assertEquals("La reimportación contradictoria pasa a sospechosa", "sospechosa", asociacion?.estado)
+        return datos
     }
 
     private suspend fun sembrarCanal(ahora: Instant): Long {
@@ -182,14 +194,17 @@ class GuiaUiTest {
             ),
         )
 
-    private fun xml(ahora: Instant): String {
+    private fun xml(
+        ahora: Instant,
+        nombreCanal: String = "Canal Guía",
+    ): String {
         val actualInicio = ahora.minusSeconds(1800)
         val actualFin = ahora.plusSeconds(1800)
         val siguienteFin = ahora.plusSeconds(5400)
         return """
             <?xml version="1.0" encoding="UTF-8"?>
             <tv>
-              <channel id="c1"><display-name>Canal Guía</display-name></channel>
+              <channel id="c1"><display-name>$nombreCanal</display-name></channel>
               <programme channel="c1" start="${texto(actualInicio)}" stop="${texto(actualFin)}">
                 <title>Actual</title>
               </programme>
@@ -232,6 +247,8 @@ class GuiaUiTest {
         val canalId: Long,
         val asociacionId: Long,
         val programaActualId: Long,
+        val fuenteGuiaId: Long,
+        val ahora: Instant,
     )
 
     private companion object {

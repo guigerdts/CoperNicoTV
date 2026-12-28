@@ -116,6 +116,15 @@ android {
             // firmar: el workflow de release es el único que publica.
             signingConfig = signingConfigs.findByName("release")
         }
+        create("beta") {
+            // Variante instalable junto a la app principal en un teléfono
+            // físico: mismo código que debug, firma debug local y sufijo de
+            // applicationId para poder convivir con la versión instalada.
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".beta"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("debug", "release")
+        }
     }
 
     compileOptions {

@@ -32,6 +32,7 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 - T6 · S6 · pendiente (PASO 4) · Guía en cuadrícula horaria con logos, línea roja de ahora, «Ir a ahora» y ficha del programa.
 - T7 · S7 · pendiente (PASO 5) · Controles del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, autoocultado y «Reintentar».
 - T8 · S5/S7 · hecho (L6) · Corregir cierre al buscar; controles del reproductor visibles, «Reintentar» y programa actual; verificar audio de canales.
+- T9 · S8 · hecho (L8) · Variante `beta` instalable junto a la principal y pausa ordenada de la rama.
 
 ## Log
 
@@ -102,3 +103,12 @@ Pedido del usuario: «cuando intendo digitar un canal para buscarlo, se cierra l
 - Límite de datos: en `emulator-5554` la base ya tiene 0 pendientes (169 asociaciones confirmadas), así que el bloque no muestra filas por sí solo; se instalará el APK y se abrirá la Guía para captura antes de PASO 4.
 - GGA en verde; commit `59f03f2` (`feat(guia): resuelve asociaciones en lote con seleccion y deshacer`).
 - Próximo paso: instalar el APK en `emulator-5554`, abrir la app y esperar captura antes de PASO 4 (guía en cuadrícula horaria).
+
+### L8 — Pausa: variante beta y cierre temporal (2026-12-27)
+
+- Pedido del usuario: crear un tipo de compilación «beta» con `applicationId` terminado en `.beta`, nombre «CoperNico Beta» y firma debug de este PC sin cambiar debug ni release; instalar solo la beta en su teléfono físico por serial; verificar que no haya claves ni URLs privadas en git; con GGA aprobado, commit y push de `feat/rediseno-ui` sin merge; guardar en Engram lo hecho, lo pendiente y los pasos para retomar.
+- Build: en `app/build.gradle.kts`, `buildTypes.create("beta")` con `initWith(getByName("debug"))`, `applicationIdSuffix = ".beta"`, `signingConfig = signingConfigs.getByName("debug")` y `matchingFallbacks += listOf("debug", "release")`; `app/src/beta/res/values/strings.xml` define `app_name` = «CoperNico Beta». Debug y release quedan sin cambios.
+- Verificación del APK: `:app:assembleBeta` en verde; `package: com.copernicotv.app.beta`, `application-label:'CoperNico Beta'`, firmado con el certificado Android Debug (`V2 Signer: CN=Android Debug`).
+- Instalación: `adb -s RFCXB00J9FB install -r app-beta.apk` devolvió `Success`; `pm list packages com.copernicotv` en el teléfono muestra únicamente `com.copernicotv.app.beta`. No se desinstaló ni borró nada.
+- Escaneo de secretos: `git grep` sobre el árbol versionado y los archivos nuevos no encuentra claves, tokens ni URLs privadas; solo nombres de variables de entorno de CI (`${{ secrets.* }}`), dominios públicos (esquemas, GitHub API) y fixtures de prueba con `example.invalid`/`127.0.0.1` y credenciales de ejemplo.
+- Próximo paso: retomar en PASO 4 (T6/S6, guía en cuadrícula horaria) desde `feat/rediseno-ui`; T6 y T7 siguen pendientes y la rama queda publicada sin merge.

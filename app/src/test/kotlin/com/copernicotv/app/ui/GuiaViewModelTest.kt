@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.copernicotv.app.ClavesEnMemoria
 import com.copernicotv.app.data.AsociacionRepositorio
+import com.copernicotv.app.data.CargadorLogo
 import com.copernicotv.app.data.EpgRepositorio
 import com.copernicotv.app.data.GuiaRepositorio
 import com.copernicotv.app.data.IndiceHmacRepositorio
@@ -225,7 +226,8 @@ class GuiaViewModelTest {
 
     private fun crearViewModel(): GuiaViewModel {
         val asociaciones = AsociacionRepositorio(db).also { it.reloj = { AHORA } }
-        return GuiaViewModel(guia, asociaciones, db.fuenteGuiaDao()).also { it.reloj = { AHORA } }
+        val logo = CargadorLogo(leerLogo = { null }, descifrarUrl = { null }, descargar = { null })
+        return GuiaViewModel(guia, asociaciones, logo).also { it.reloj = { AHORA } }
     }
 
     /** Espera real: Room consulta en hilos propios y no depende del reloj virtual. */

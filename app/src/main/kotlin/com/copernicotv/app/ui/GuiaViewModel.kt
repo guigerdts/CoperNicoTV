@@ -8,9 +8,11 @@ import com.copernicotv.app.data.AsociacionVista
 import com.copernicotv.app.data.CanalGuia
 import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.CanalOpcion
+import com.copernicotv.app.data.CargadorLogo
 import com.copernicotv.app.data.GuiaRepositorio
 import com.copernicotv.app.data.ProgramaGuia
-import com.copernicotv.app.data.db.dao.FuenteGuiaDao
+import com.copernicotv.app.data.ResultadoLote
+import com.copernicotv.core.epg.ClaseCoincidencia
 import com.copernicotv.core.epg.EstadoAsociacion
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -37,6 +39,32 @@ data class FuenteGuiaOpcion(
     val ultimoErrorCodigo: String?,
 )
 
+/** Acción en lote pendiente de confirmación en el diálogo (S10). */
+enum class AccionLote {
+    CONFIRMAR_TODAS,
+    CONFIRMAR_SELECCIONADAS,
+    REVOCAR_SELECCIONADAS,
+}
+
+/** Lote de Asociaciones listo para confirmar tras mostrar su cantidad (S10). */
+data class LotePendiente(
+    val accion: AccionLote,
+    val ids: List<Long>,
+    val cantidad: Int,
+)
+
+/** Avance de una operación en lote sobre Asociaciones (S10). */
+data class ProgresoLote(
+    val hechos: Int,
+    val total: Int,
+)
+
+/** Resultado visible de una operación en lote; habilita «Deshacer» (S10). */
+data class ResultadoLoteUi(
+    val afectadas: Int,
+    val puedeDeshacer: Boolean,
+)
+
 /** Estado de la pantalla de Guía (E5-T5). */
 data class GuiaUiState(
     val cargando: Boolean = true,
@@ -44,6 +72,18 @@ data class GuiaUiState(
     val fuenteSeleccionadaId: Long? = null,
     val canales: List<CanalGuiaFila> = emptyList(),
     val pendientes: List<AsociacionVista> = emptyList(),
+    /** Coincidencia exacta o dudosa de cada pendiente (S10). */
+    val clasePendientes: Map<Long, ClaseCoincidencia> = emptyMap(),
+    /** Texto del buscador de pendientes (S10). */
+    val consultaPendientes: String = "",
+    /** Pendientes marcadas con la casilla para operar en lote (S10). */
+    val seleccionadas: Set<Long> = emptySet(),
+    /** Lote a la espera de confirmación con su cantidad ya calculada (S10). */
+    val lotePendiente: LotePendiente? = null,
+    /** Avance mientras corre una operación en lote (S10). */
+    val progresoLote: ProgresoLote? = null,
+    /** Resultado de la última operación en lote, con «Deshacer» (S10). */
+    val resultadoLote: ResultadoLoteUi? = null,
     val canalesCatalogo: List<CanalOpcion> = emptyList(),
     /** El selector acotado tiene más resultados que los mostrados (H-05). */
     val hayMasCanales: Boolean = false,
@@ -66,7 +106,7 @@ class GuiaViewModel
     constructor(
         private val guia: GuiaRepositorio,
         private val asociaciones: AsociacionRepositorio,
-        private val fuenteGuiaDao: FuenteGuiaDao,
+        private val logo: CargadorLogo,
     ) : ViewModel() {
         private val _estado = MutableStateFlow(GuiaUiState())
         val estado: StateFlow<GuiaUiState> = _estado.asStateFlow()
@@ -86,11 +126,127 @@ class GuiaViewModel
             cargar()
         }
 
+        /** Logo del Canal bajo demanda para las tarjetas de pendientes (S10). */
+        suspend fun logoDe(canalId: Long): ByteArray? = logo.cargar(canalId)
+
         fun seleccionarFuente(fuenteGuiaId: Long) {
-            _estado.update { it.copy(fuenteSeleccionadaId = fuenteGuiaId, canalSeleccionado = null) }
+            ultimoLote = null
+            _estado.update {
+                it.copy(
+                    fuenteSeleccionadaId = fuenteGuiaId,
+                    canalSeleccionado = null,
+                    seleccionadas = emptySet(),
+                    lotePendiente = null,
+                    resultadoLote = null,
+                )
+            }
             _programas.value = flowOf(PagingData.empty())
             cargar()
         }
+
+        fun buscarPendientes(consulta: String) {
+            _estado.update { it.copy(consultaPendientes = consulta) }
+        }
+
+        /** Marca o desmarca una pendiente; ignora ids que ya no están pendientes. */
+        fun alternarSeleccion(id: Long) {
+            _estado.update { estado ->
+                if (estado.pendientes.none { it.id == id }) return@update estado
+                val seleccion = estado.seleccionadas
+                val nuevas = if (id in seleccion) seleccion - id else seleccion + id
+                estado.copy(seleccionadas = nuevas)
+            }
+        }
+
+        /** Prepara «Confirmar todas» incluyendo solo las coincidencias exactas. */
+        fun solicitarConfirmarTodas() {
+            val estado = _estado.value
+            val ids =
+                estado.pendientes
+                    .filter { estado.clasePendientes[it.id] == ClaseCoincidencia.EXACTA }
+                    .map { it.id }
+            if (ids.isEmpty()) return
+            _estado.update {
+                it.copy(lotePendiente = LotePendiente(AccionLote.CONFIRMAR_TODAS, ids, ids.size))
+            }
+        }
+
+        fun solicitarConfirmarSeleccionadas() {
+            solicitarSobreSeleccion(AccionLote.CONFIRMAR_SELECCIONADAS)
+        }
+
+        fun solicitarRevocarSeleccionadas() {
+            solicitarSobreSeleccion(AccionLote.REVOCAR_SELECCIONADAS)
+        }
+
+        private fun solicitarSobreSeleccion(accion: AccionLote) {
+            val estado = _estado.value
+            val ids = estado.pendientes.map { it.id }.filter { it in estado.seleccionadas }
+            if (ids.isEmpty()) return
+            _estado.update { it.copy(lotePendiente = LotePendiente(accion, ids, ids.size)) }
+        }
+
+        fun cancelarLotePendiente() {
+            _estado.update { it.copy(lotePendiente = null) }
+        }
+
+        /** Ejecuta el lote confirmado, muestra progreso y recarga la guía al terminar. */
+        fun confirmarLotePendiente() {
+            val lote = _estado.value.lotePendiente ?: return
+            _estado.update {
+                it.copy(
+                    lotePendiente = null,
+                    progresoLote = ProgresoLote(0, lote.cantidad),
+                    error = null,
+                )
+            }
+            viewModelScope.launch {
+                try {
+                    val progreso: (Int, Int) -> Unit = { hechos, total ->
+                        _estado.update { it.copy(progresoLote = ProgresoLote(hechos, total)) }
+                    }
+                    val resultado =
+                        when (lote.accion) {
+                            AccionLote.CONFIRMAR_TODAS, AccionLote.CONFIRMAR_SELECCIONADAS ->
+                                asociaciones.confirmarLote(lote.ids, progreso)
+                            AccionLote.REVOCAR_SELECCIONADAS ->
+                                asociaciones.revocarLote(lote.ids, progreso)
+                        }
+                    ultimoLote = resultado
+                    _estado.update {
+                        it.copy(
+                            resultadoLote = ResultadoLoteUi(resultado.afectadas, resultado.puedeDeshacer),
+                            progresoLote = null,
+                            seleccionadas = it.seleccionadas - lote.ids.toSet(),
+                        )
+                    }
+                    cargar()
+                } catch (cancelacion: CancellationException) {
+                    throw cancelacion
+                } catch (_: Exception) {
+                    _estado.update { it.copy(progresoLote = null, error = ERROR_ASOCIACION) }
+                }
+            }
+        }
+
+        /** Restaura las Asociaciones tal como estaban antes del último lote. */
+        fun deshacerLote() {
+            val resultado = ultimoLote ?: return
+            viewModelScope.launch {
+                try {
+                    asociaciones.restaurarLote(resultado)
+                    ultimoLote = null
+                    _estado.update { it.copy(resultadoLote = null) }
+                    cargar()
+                } catch (cancelacion: CancellationException) {
+                    throw cancelacion
+                } catch (_: Exception) {
+                    _estado.update { it.copy(error = ERROR_ASOCIACION) }
+                }
+            }
+        }
+
+        private var ultimoLote: ResultadoLote? = null
 
         fun abrirCanal(canal: CanalGuia) {
             _estado.update { it.copy(canalSeleccionado = canal, detalle = null) }
@@ -140,6 +296,8 @@ class GuiaViewModel
             viewModelScope.launch {
                 try {
                     operacion()
+                    ultimoLote = null
+                    _estado.update { it.copy(resultadoLote = null, lotePendiente = null) }
                     cargar()
                 } catch (cancelacion: CancellationException) {
                     throw cancelacion
@@ -154,7 +312,7 @@ class GuiaViewModel
                 _estado.update { it.copy(cargando = true, error = null) }
                 try {
                     val fuentes =
-                        fuenteGuiaDao.todas().map {
+                        guia.fuentesGuia().map {
                             FuenteGuiaOpcion(
                                 id = it.id,
                                 nombre = it.nombre,
@@ -184,6 +342,8 @@ class GuiaViewModel
                         } else {
                             emptyList()
                         }
+                    val clases = asociaciones.clasificar(pendientes)
+                    val idsPendientes = pendientes.map { it.id }.toSet()
                     _estado.update {
                         it.copy(
                             cargando = false,
@@ -191,6 +351,8 @@ class GuiaViewModel
                             fuenteSeleccionadaId = seleccionada,
                             canales = canales,
                             pendientes = pendientes,
+                            clasePendientes = clases,
+                            seleccionadas = it.seleccionadas intersect idsPendientes,
                             error = null,
                         )
                     }

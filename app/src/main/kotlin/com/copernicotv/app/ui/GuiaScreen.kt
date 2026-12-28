@@ -1,7 +1,11 @@
 package com.copernicotv.app.ui
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -11,15 +15,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,12 +36,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -44,6 +60,7 @@ import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.CanalOpcion
 import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.app.data.ProgramaGuia
+import com.copernicotv.core.epg.ClaseCoincidencia
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
@@ -132,6 +149,48 @@ fun tagEditarAsociacionFila(id: Long): String = "$TAG_EDITAR_ASOCIACION_FILA-$id
 /** Etiqueta del botón Revocar de una Asociación concreta. */
 fun tagRevocarAsociacion(id: Long): String = "$TAG_REVOCAR_ASOCIACION-$id"
 
+/** Etiqueta del total de Asociaciones pendientes (S10). */
+const val TAG_PENDIENTES_TOTAL = "pendientes-total"
+
+/** Etiqueta del buscador de Asociaciones pendientes (S10). */
+const val TAG_BUSCAR_PENDIENTE = "buscar-pendiente"
+
+/** Etiqueta del botón «Confirmar todas» de coincidencias exactas (S10). */
+const val TAG_CONFIRMAR_TODAS = "confirmar-todas"
+
+/** Etiqueta del botón «Confirmar seleccionadas» (S10). */
+const val TAG_CONFIRMAR_SELECCIONADAS = "confirmar-seleccionadas"
+
+/** Etiqueta del botón «Revocar seleccionadas» (S10). */
+const val TAG_REVOCAR_SELECCIONADAS = "revocar-seleccionadas"
+
+/** Etiqueta del aviso con «Deshacer» tras una operación en lote (S10). */
+const val TAG_DESHACER_LOTE = "deshacer-lote"
+
+/** Etiqueta del indicador de progreso de una operación en lote (S10). */
+const val TAG_PROGRESO_LOTE = "progreso-lote"
+
+/** Etiqueta del diálogo de confirmación de un lote (S10). */
+const val TAG_DIALOGO_LOTE = "dialogo-lote"
+
+/** Etiqueta del botón que confirma el lote en el diálogo (S10). */
+const val TAG_CONFIRMAR_LOTE = "confirmar-lote"
+
+/** Etiqueta de la casilla de selección de una Asociación pendiente (S10). */
+fun tagSeleccionPendiente(id: Long): String = "seleccion-pendiente-$id"
+
+/** Eventos del bloque de Asociaciones por resolver (S10). */
+data class PendientesAcciones(
+    val onBuscar: (String) -> Unit,
+    val onAlternarSeleccion: (Long) -> Unit,
+    val onSolicitarConfirmarTodas: () -> Unit,
+    val onSolicitarConfirmarSeleccionadas: () -> Unit,
+    val onSolicitarRevocarSeleccionadas: () -> Unit,
+    val onConfirmarLote: () -> Unit,
+    val onCancelarLote: () -> Unit,
+    val onDeshacerLote: () -> Unit,
+)
+
 /**
  * Pantalla de Guía (E5-T5).
  *
@@ -143,7 +202,7 @@ fun tagRevocarAsociacion(id: Long): String = "$TAG_REVOCAR_ASOCIACION-$id"
  * Cada parámetro es un evento distinto del contrato de la UI (H-05 añadió la
  * búsqueda acotada y el reintento); no son configuración agrupable.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun GuiaScreen(
     estado: GuiaUiState,
@@ -158,6 +217,8 @@ fun GuiaScreen(
     onRevocarAsociacion: (Long) -> Unit,
     onReintentar: () -> Unit,
     onBuscarCanales: (String) -> Unit,
+    logoSolicitado: suspend (Long) -> ByteArray?,
+    pendientesAcciones: PendientesAcciones,
     onAbrirAdministracion: () -> Unit,
     onVolver: () -> Unit,
     conInsets: Boolean = true,
@@ -196,20 +257,17 @@ fun GuiaScreen(
             )
             SelectorFuentes(estado = estado, onSeleccionarFuente = onSeleccionarFuente)
             MensajesGuia(estado = estado, onReintentar = onReintentar)
-            if (estado.pendientes.isNotEmpty()) {
-                SeccionPendientes(
-                    pendientes = estado.pendientes,
+            val seleccionado = estado.canalSeleccionado
+            if (seleccionado == null) {
+                ListaGuia(
+                    estado = estado,
+                    ahora = ahora,
+                    acciones = pendientesAcciones,
+                    logoSolicitado = logoSolicitado,
+                    onAbrirCanal = onAbrirCanal,
                     onConfirmar = onConfirmarAsociacion,
                     onEditar = { editarId = it },
                     onRevocar = onRevocarAsociacion,
-                )
-            }
-            val seleccionado = estado.canalSeleccionado
-            if (seleccionado == null) {
-                ListaCanales(
-                    canales = estado.canales,
-                    ahora = ahora,
-                    onAbrirCanal = onAbrirCanal,
                 )
             } else {
                 VistaCanal(
@@ -223,6 +281,13 @@ fun GuiaScreen(
     }
     estado.detalle?.let { programa ->
         DialogoDetalle(programa = programa, onCerrar = onCerrarDetalle)
+    }
+    estado.lotePendiente?.let { lote ->
+        DialogoLotePendiente(
+            lote = lote,
+            onConfirmar = pendientesAcciones.onConfirmarLote,
+            onCancelar = pendientesAcciones.onCancelarLote,
+        )
     }
     editarId?.let { id ->
         DialogoEditarAsociacion(
@@ -355,45 +420,206 @@ private fun MensajesGuia(
     }
 }
 
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
-private fun SeccionPendientes(
-    pendientes: List<AsociacionVista>,
+private fun ColumnScope.ListaGuia(
+    estado: GuiaUiState,
+    ahora: Instant,
+    acciones: PendientesAcciones,
+    logoSolicitado: suspend (Long) -> ByteArray?,
+    onAbrirCanal: (CanalGuia) -> Unit,
     onConfirmar: (Long) -> Unit,
     onEditar: (Long) -> Unit,
     onRevocar: (Long) -> Unit,
 ) {
-    Text(
-        text = stringResource(R.string.guia_pendientes),
-        style = MaterialTheme.typography.titleMedium,
-    )
-    pendientes.forEach { asociacion ->
-        FilaPendiente(
-            asociacion = asociacion,
-            onConfirmar = { onConfirmar(asociacion.id) },
-            onEditar = { onEditar(asociacion.id) },
-            onRevocar = { onRevocar(asociacion.id) },
-        )
-    }
-}
-
-@Composable
-private fun ColumnScope.ListaCanales(
-    canales: List<CanalGuiaFila>,
-    ahora: Instant,
-    onAbrirCanal: (CanalGuia) -> Unit,
-) {
+    val visibles =
+        remember(estado.pendientes, estado.clasePendientes, estado.consultaPendientes) {
+            filtrarPendientes(estado.pendientes, estado.clasePendientes, estado.consultaPendientes)
+        }
+    val exactasTotales = estado.pendientes.count { estado.clasePendientes[it.id] == ClaseCoincidencia.EXACTA }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         state = rememberLazyListState(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(canales, key = { it.canal.canalId }) { fila ->
+        if (estado.pendientes.isNotEmpty()) {
+            item(key = "pendientes-cabecera") {
+                CabeceraPendientes(
+                    estado = estado,
+                    exactas = exactasTotales,
+                    acciones = acciones,
+                )
+            }
+            estado.progresoLote?.let { progreso ->
+                item(key = "pendientes-progreso") { ProgresoLoteFila(progreso) }
+            }
+            estado.resultadoLote?.takeIf { it.puedeDeshacer }?.let { resultado ->
+                item(key = "pendientes-deshacer") {
+                    BannerDeshacer(resultado = resultado, onDeshacer = acciones.onDeshacerLote)
+                }
+            }
+            if (visibles.exactas.isNotEmpty()) {
+                item(key = "pendientes-exactas") {
+                    TituloPendientes(stringResource(R.string.guia_exactas_titulo, visibles.exactas.size))
+                }
+                items(visibles.exactas, key = { "pendiente-${it.id}" }) { asociacion ->
+                    FilaPendiente(
+                        asociacion = asociacion,
+                        clase = ClaseCoincidencia.EXACTA,
+                        seleccionada = asociacion.id in estado.seleccionadas,
+                        logoSolicitado = logoSolicitado,
+                        onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
+                        onConfirmar = { onConfirmar(asociacion.id) },
+                        onEditar = { onEditar(asociacion.id) },
+                        onRevocar = { onRevocar(asociacion.id) },
+                    )
+                }
+            }
+            if (visibles.dudosas.isNotEmpty()) {
+                item(key = "pendientes-dudosas") {
+                    TituloPendientes(stringResource(R.string.guia_dudosas_titulo, visibles.dudosas.size))
+                }
+                items(visibles.dudosas, key = { "pendiente-${it.id}" }) { asociacion ->
+                    FilaPendiente(
+                        asociacion = asociacion,
+                        clase = ClaseCoincidencia.DUDOSA,
+                        seleccionada = asociacion.id in estado.seleccionadas,
+                        logoSolicitado = logoSolicitado,
+                        onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
+                        onConfirmar = { onConfirmar(asociacion.id) },
+                        onEditar = { onEditar(asociacion.id) },
+                        onRevocar = { onRevocar(asociacion.id) },
+                    )
+                }
+            }
+            if (visibles.exactas.isEmpty() && visibles.dudosas.isEmpty()) {
+                item(key = "pendientes-vacio") {
+                    Text(
+                        text = stringResource(R.string.guia_pendientes_sin_resultados),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+        items(estado.canales, key = { it.canal.canalId }) { fila ->
             FilaCanal(
                 fila = fila,
                 ahora = ahora,
                 onAbrir = { onAbrirCanal(fila.canal) },
             )
         }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun CabeceraPendientes(
+    estado: GuiaUiState,
+    exactas: Int,
+    acciones: PendientesAcciones,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().panelCoperNico(RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.guia_pendientes),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.guia_pendientes_total, estado.pendientes.size),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(TAG_PENDIENTES_TOTAL),
+            )
+        }
+        OutlinedTextField(
+            value = estado.consultaPendientes,
+            onValueChange = acciones.onBuscar,
+            modifier = Modifier.fillMaxWidth().testTag(TAG_BUSCAR_PENDIENTE),
+            singleLine = true,
+            label = { Text(stringResource(R.string.guia_buscar_pendiente)) },
+        )
+        if (estado.seleccionadas.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.guia_seleccionadas_total, estado.seleccionadas.size),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        val enCurso = estado.progresoLote != null
+        Button(
+            onClick = acciones.onSolicitarConfirmarTodas,
+            enabled = exactas > 0 && !enCurso,
+            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_CONFIRMAR_TODAS),
+        ) { Text(stringResource(R.string.guia_confirmar_todas)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = acciones.onSolicitarConfirmarSeleccionadas,
+                enabled = estado.seleccionadas.isNotEmpty() && !enCurso,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_CONFIRMAR_SELECCIONADAS),
+            ) { Text(stringResource(R.string.guia_confirmar_seleccionadas)) }
+            OutlinedButton(
+                onClick = acciones.onSolicitarRevocarSeleccionadas,
+                enabled = estado.seleccionadas.isNotEmpty() && !enCurso,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_REVOCAR_SELECCIONADAS),
+            ) { Text(stringResource(R.string.guia_revocar_seleccionadas)) }
+        }
+    }
+}
+
+@Composable
+private fun TituloPendientes(texto: String) {
+    Text(
+        text = texto,
+        style = MaterialTheme.typography.titleSmall,
+        color = CoperNicoTema.colores.azul,
+    )
+}
+
+@Composable
+private fun ProgresoLoteFila(progreso: ProgresoLote) {
+    val fraccion = if (progreso.total > 0) progreso.hechos.toFloat() / progreso.total.toFloat() else 0f
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(TAG_PROGRESO_LOTE),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.guia_lote_progreso, progreso.hechos, progreso.total),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        LinearProgressIndicator(
+            progress = { fraccion },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun BannerDeshacer(
+    resultado: ResultadoLoteUi,
+    onDeshacer: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .panelCoperNico(RoundedCornerShape(14.dp))
+                .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.guia_lote_resultado, resultado.afectadas),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = onDeshacer,
+            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_DESHACER_LOTE),
+        ) { Text(stringResource(R.string.guia_deshacer)) }
     }
 }
 
@@ -523,40 +749,202 @@ private fun FilaPrograma(
     }
 }
 
+/**
+ * Fila de Asociación pendiente como tarjeta (S10): logo del Canal, nombre del
+ * Canal de la guía y datos para comparar lado a lado, casilla de selección y
+ * acciones de a una. Las acciones conservan sus etiquetas para la suite.
+ */
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun FilaPendiente(
     asociacion: AsociacionVista,
+    clase: ClaseCoincidencia,
+    seleccionada: Boolean,
+    logoSolicitado: suspend (Long) -> ByteArray?,
+    onAlternarSeleccion: () -> Unit,
     onConfirmar: () -> Unit,
     onEditar: () -> Unit,
     onRevocar: () -> Unit,
 ) {
+    val colores = CoperNicoTema.colores
+    val forma = RoundedCornerShape(14.dp)
+    val nombre = asociacion.canalNombre ?: stringResource(R.string.guia_canal_sin_nombre)
+    val logo by
+        produceState<ByteArray?>(initialValue = null, asociacion.canalId) {
+            value = logoSolicitado(asociacion.canalId)
+        }
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .panelCoperNico(forma)
+                .padding(10.dp)
                 .testTag(tagAsociacionPendiente(asociacion.id)),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = asociacion.canalNombre ?: stringResource(R.string.guia_canal_sin_nombre),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(text = stringResource(R.string.guia_channel_id, asociacion.channelIdTexto))
-        Text(text = stringResource(R.string.guia_estado, asociacion.estado.valor))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(
+                checked = seleccionada,
+                onCheckedChange = { onAlternarSeleccion() },
+                modifier = Modifier.testTag(tagSeleccionPendiente(asociacion.id)),
+            )
+            LogoPendiente(nombre = nombre, logo = logo)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = nombre,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colores.texto,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (asociacion.nombresGuia.isNotEmpty()) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.guia_nombres_guia,
+                                asociacion.nombresGuia.joinToString(", ") { nombreGuiaVisible(it) },
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colores.textoSecundario,
+                    )
+                }
+                asociacion.canalTvgId?.takeIf { it.isNotBlank() }?.let { tvgId ->
+                    Text(
+                        text = stringResource(R.string.guia_tvg_id, tvgId),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colores.textoSecundario,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.guia_channel_id, asociacion.channelIdTexto),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.textoSecundario,
+                )
+                Text(
+                    text = stringResource(R.string.guia_estado, asociacion.estado.valor),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.textoSecundario,
+                )
+                val esExacta = clase == ClaseCoincidencia.EXACTA
+                Text(
+                    text =
+                        stringResource(
+                            if (esExacta) {
+                                R.string.guia_coincidencia_exacta
+                            } else {
+                                R.string.guia_coincidencia_dudosa
+                            },
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (esExacta) colores.azul else colores.rojo,
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
                 onClick = onConfirmar,
-                modifier = Modifier.testTag(tagConfirmarAsociacion(asociacion.id)),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(tagConfirmarAsociacion(asociacion.id)),
             ) { Text(stringResource(R.string.guia_confirmar)) }
             TextButton(
                 onClick = onEditar,
-                modifier = Modifier.testTag(tagEditarAsociacionFila(asociacion.id)),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(tagEditarAsociacionFila(asociacion.id)),
             ) { Text(stringResource(R.string.guia_editar)) }
             TextButton(
                 onClick = onRevocar,
-                modifier = Modifier.testTag(tagRevocarAsociacion(asociacion.id)),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(tagRevocarAsociacion(asociacion.id)),
             ) { Text(stringResource(R.string.guia_revocar)) }
         }
     }
+}
+
+@Composable
+private fun LogoPendiente(
+    nombre: String,
+    logo: ByteArray?,
+) {
+    val colores = CoperNicoTema.colores
+    val forma = RoundedCornerShape(10.dp)
+    val bitmap = remember(logo) { logo?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } }
+    Box(
+        modifier =
+            Modifier
+                .size(44.dp)
+                .clip(forma)
+                .background(
+                    Brush.linearGradient(
+                        listOf(colores.azul.copy(alpha = 0.65f), colores.superficieVariante),
+                    ),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+            )
+        } else {
+            Text(
+                text = inicialesCanal(nombre),
+                style = MaterialTheme.typography.titleSmall,
+                color = colores.texto,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Diálogo que muestra cuántas Asociaciones se van a tocar antes de confirmar (S10). */
+@Composable
+private fun DialogoLotePendiente(
+    lote: LotePendiente,
+    onConfirmar: () -> Unit,
+    onCancelar: () -> Unit,
+) {
+    val titulo =
+        stringResource(
+            when (lote.accion) {
+                AccionLote.CONFIRMAR_TODAS -> R.string.guia_lote_confirmar_todas_titulo
+                AccionLote.CONFIRMAR_SELECCIONADAS -> R.string.guia_lote_confirmar_seleccionadas_titulo
+                AccionLote.REVOCAR_SELECCIONADAS -> R.string.guia_lote_revocar_seleccionadas_titulo
+            },
+        )
+    val mensaje =
+        stringResource(
+            when (lote.accion) {
+                AccionLote.CONFIRMAR_TODAS -> R.string.guia_lote_confirmar_todas_mensaje
+                AccionLote.CONFIRMAR_SELECCIONADAS -> R.string.guia_lote_confirmar_seleccionadas_mensaje
+                AccionLote.REVOCAR_SELECCIONADAS -> R.string.guia_lote_revocar_seleccionadas_mensaje
+            },
+            lote.cantidad,
+        )
+    AlertDialog(
+        onDismissRequest = onCancelar,
+        modifier = Modifier.testTag(TAG_DIALOGO_LOTE),
+        title = { Text(titulo) },
+        text = { Text(mensaje) },
+        confirmButton = {
+            Button(
+                onClick = onConfirmar,
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_CONFIRMAR_LOTE),
+            ) { Text(stringResource(R.string.guia_confirmar)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCancelar,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.guia_cancelar)) }
+        },
+    )
 }
 
 @Composable

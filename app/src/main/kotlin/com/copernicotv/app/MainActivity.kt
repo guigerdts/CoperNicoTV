@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import com.copernicotv.app.ui.GuiaViewModel
 import com.copernicotv.app.ui.GuiasAdministracionScreen
 import com.copernicotv.app.ui.GuiasAdministracionViewModel
 import com.copernicotv.app.ui.OpcionesCatalogo
+import com.copernicotv.app.ui.PendientesAcciones
 import com.copernicotv.app.ui.PerfilesUiState
 import com.copernicotv.app.ui.PestanaInicio
 import com.copernicotv.app.ui.ReproductorScreen
@@ -295,6 +297,19 @@ private fun ContenidoGuia(
     // crear o actualizar una fuente hay que releer las fuentes y la guía
     // publicada.
     LaunchedEffect(Unit) { guiaViewModel.recargar() }
+    val pendientesAcciones =
+        remember(guiaViewModel) {
+            PendientesAcciones(
+                onBuscar = guiaViewModel::buscarPendientes,
+                onAlternarSeleccion = guiaViewModel::alternarSeleccion,
+                onSolicitarConfirmarTodas = guiaViewModel::solicitarConfirmarTodas,
+                onSolicitarConfirmarSeleccionadas = guiaViewModel::solicitarConfirmarSeleccionadas,
+                onSolicitarRevocarSeleccionadas = guiaViewModel::solicitarRevocarSeleccionadas,
+                onConfirmarLote = guiaViewModel::confirmarLotePendiente,
+                onCancelarLote = guiaViewModel::cancelarLotePendiente,
+                onDeshacerLote = guiaViewModel::deshacerLote,
+            )
+        }
     key(programasFlow) {
         val programas = programasFlow.collectAsLazyPagingItems()
         GuiaScreen(
@@ -310,6 +325,8 @@ private fun ContenidoGuia(
             onRevocarAsociacion = guiaViewModel::revocarAsociacion,
             onReintentar = guiaViewModel::recargar,
             onBuscarCanales = guiaViewModel::buscarCanales,
+            logoSolicitado = guiaViewModel::logoDe,
+            pendientesAcciones = pendientesAcciones,
             onAbrirAdministracion = onAbrirAdministracion,
             onVolver = onVolver,
             conInsets = false,

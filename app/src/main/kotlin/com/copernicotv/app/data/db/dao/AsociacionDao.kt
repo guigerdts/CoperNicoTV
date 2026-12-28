@@ -31,6 +31,27 @@ data class ProgramaActualFila(
 )
 
 /**
+ * Asociación con los datos del Canal necesarios para comparar coincidencias
+ * (S10): nombre y `tvg-id` del Canal, y las señales fuertes persistidas para
+ * mostrar el nombre del canal de la guía.
+ */
+data class AsociacionConDetalle(
+    val id: Long,
+    val canalId: Long,
+    val canalNombre: String?,
+    val canalTvgId: String?,
+    val channelIdTexto: String,
+    val fuenteGuiaId: Long,
+    val estado: String,
+    val origen: String,
+    val huellaVersion: Int,
+    val huellaValor: String?,
+    val senalesFuertes: String,
+    val confirmadaEn: Instant?,
+    val ultimaObservacion: Instant,
+)
+
+/**
  * Asociaciones EPG de un Canal.
  *
  * La tabla existía desde el esquema v1 pero no tenía DAO porque la EPG todavía
@@ -41,6 +62,9 @@ data class ProgramaActualFila(
 interface AsociacionDao {
     @Insert
     suspend fun insertar(fila: AsociacionEntity): Long
+
+    @Insert
+    suspend fun insertarTodos(filas: List<AsociacionEntity>): List<Long>
 
     @Query("SELECT * FROM Asociacion WHERE canalId = :canalId ORDER BY fuenteGuiaId, channelIdTexto, id")
     suspend fun porCanal(canalId: Long): List<AsociacionEntity>
@@ -73,6 +97,25 @@ interface AsociacionDao {
     @Query("SELECT * FROM Asociacion WHERE fuenteGuiaId = :fuenteGuiaId ORDER BY channelIdTexto, id")
     suspend fun porFuente(fuenteGuiaId: Long): List<AsociacionEntity>
 
+    /** Asociaciones de una Fuente con nombre y `tvg-id` del Canal en una sola consulta (S10). */
+    @Query(
+        """
+        SELECT a.id AS id, a.canalId AS canalId, c.nombre AS canalNombre, c.tvgId AS canalTvgId,
+            a.channelIdTexto AS channelIdTexto, a.fuenteGuiaId AS fuenteGuiaId, a.estado AS estado,
+            a.origen AS origen, a.huellaVersion AS huellaVersion, a.huellaValor AS huellaValor,
+            a.senalesFuertes AS senalesFuertes, a.confirmadaEn AS confirmadaEn,
+            a.ultimaObservacion AS ultimaObservacion
+        FROM Asociacion a
+        LEFT JOIN Canal c ON c.id = a.canalId
+        WHERE a.fuenteGuiaId = :fuenteGuiaId
+        ORDER BY a.channelIdTexto, a.id
+        """,
+    )
+    suspend fun porFuenteConDetalle(fuenteGuiaId: Long): List<AsociacionConDetalle>
+
+    @Query("SELECT * FROM Asociacion WHERE id IN (:ids) ORDER BY id")
+    suspend fun porIds(ids: List<Long>): List<AsociacionEntity>
+
     @Query(
         "SELECT * FROM Asociacion WHERE fuenteGuiaId = :fuenteGuiaId AND channelIdTexto = :channelId LIMIT 1",
     )
@@ -83,6 +126,10 @@ interface AsociacionDao {
 
     @Update
     suspend fun actualizar(fila: AsociacionEntity): Int
+
+    /** Actualización agrupada de un lote, dentro de la transacción que la invoca. */
+    @Update
+    suspend fun actualizarTodos(filas: List<AsociacionEntity>)
 
     @Query("DELETE FROM Asociacion WHERE fuenteGuiaId = :fuenteGuiaId")
     suspend fun eliminarPorFuente(fuenteGuiaId: Long): Int

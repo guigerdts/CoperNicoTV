@@ -1,8 +1,15 @@
 package com.copernicotv.app.data
 
+import androidx.room.withTransaction
 import com.copernicotv.app.data.db.AppDatabase
+import com.copernicotv.app.data.db.dao.AsociacionConDetalle
 import com.copernicotv.app.data.db.entities.AsociacionEntity
+import com.copernicotv.app.data.db.entities.CanalEntity
+import com.copernicotv.core.epg.ActualizacionAsociacion
 import com.copernicotv.core.epg.AsociacionActual
+import com.copernicotv.core.epg.CanalAsociable
+import com.copernicotv.core.epg.ClaseCoincidencia
+import com.copernicotv.core.epg.ClasificadorAsociaciones
 import com.copernicotv.core.epg.EstadoAsociacion
 import com.copernicotv.core.epg.HuellaAsociacion
 import com.copernicotv.core.epg.ObservacionCanalGuia
@@ -39,7 +46,23 @@ data class AsociacionVista(
     val huellaValor: String?,
     val confirmadaEn: Instant?,
     val ultimaObservacion: Instant,
+    /** `tvg-id` declarado por el Canal del catálogo (S10). */
+    val canalTvgId: String? = null,
+    /** Nombres normalizados del canal en la guía, para comparar lado a lado (S10). */
+    val nombresGuia: List<String> = emptyList(),
 )
+
+/**
+ * Resultado de una operación en lote con la instantánea necesaria para
+ * deshacerla (S10). [anteriores] conserva las filas tal como estaban antes de
+ * la operación; restaurarlas devuelve la guía al estado previo.
+ */
+data class ResultadoLote(
+    val afectadas: Int,
+    val anteriores: List<AsociacionEntity>,
+) {
+    val puedeDeshacer: Boolean get() = anteriores.isNotEmpty()
+}
 
 /**
  * Operaciones manuales de Asociación (E5-T4, DC-06).
@@ -58,14 +81,104 @@ class AsociacionRepositorio
         internal var reloj: () -> Instant = Instant::now
 
         suspend fun listar(fuenteGuiaId: Long): List<AsociacionVista> =
-            db.asociacionDao().porFuente(fuenteGuiaId).map { fila ->
-                fila.aVista(db.canalDao().porId(fila.canalId)?.nombre)
-            }
+            db.asociacionDao().porFuenteConDetalle(fuenteGuiaId).map { fila -> fila.aVista() }
 
         suspend fun porId(id: Long): AsociacionVista? =
             db.asociacionDao().porId(id)?.let { fila ->
-                fila.aVista(db.canalDao().porId(fila.canalId)?.nombre)
+                fila.aVista(db.canalDao().porId(fila.canalId))
             }
+
+        /**
+         * Clasifica las pendientes en coincidencias exactas o dudosas (S10).
+         *
+         * Usa la misma regla de unicidad de `tvg-id` que la heurística: solo
+         * las exactas entran en «Confirmar todas».
+         */
+        suspend fun clasificar(pendientes: List<AsociacionVista>): Map<Long, ClaseCoincidencia> {
+            if (pendientes.isEmpty()) return emptyMap()
+            val agrupados =
+                ClasificadorAsociaciones.agruparPorTvgId(
+                    db.canalDao().todosConTvgId().map { canal -> CanalAsociable(canal.id, canal.tvgId) },
+                )
+            return pendientes.associate { vista ->
+                vista.id to
+                    ClasificadorAsociaciones.clasificar(
+                        canalId = vista.canalId,
+                        canalTvgId = vista.canalTvgId,
+                        channelIdTexto = vista.channelIdTexto,
+                        canalesPorTvgId = agrupados,
+                    )
+            }
+        }
+
+        /** Confirma varias Asociaciones en una transacción, por bloques, con progreso (S10). */
+        suspend fun confirmarLote(
+            ids: List<Long>,
+            onProgreso: (hechos: Int, total: Int) -> Unit = { _, _ -> },
+        ): ResultadoLote =
+            aplicarLote(ids, onProgreso) { existente, ahora ->
+                OperacionesAsociacion.confirmar(existente, observacionDe(existente), ahora)
+            }
+
+        /** Revoca varias Asociaciones en una transacción, por bloques, con progreso (S10). */
+        suspend fun revocarLote(
+            ids: List<Long>,
+            onProgreso: (hechos: Int, total: Int) -> Unit = { _, _ -> },
+        ): ResultadoLote =
+            aplicarLote(ids, onProgreso) { existente, ahora ->
+                OperacionesAsociacion.revocar(existente, ahora)
+            }
+
+        /** Deshace una operación en lote restaurando las filas previas en una transacción. */
+        suspend fun restaurarLote(resultado: ResultadoLote) {
+            if (resultado.anteriores.isEmpty()) return
+            db.withTransaction {
+                resultado.anteriores.chunked(TAMANO_BLOQUE).forEach { bloque ->
+                    db.asociacionDao().actualizarTodos(bloque)
+                }
+            }
+        }
+
+        /**
+         * Aplica una transición sobre [ids] dentro de una única transacción.
+         *
+         * Procesa por bloques para no retener una lista gigante en memoria y
+         * notifica el avance tras cada bloque; la UI puede mostrar el progreso
+         * sin sentir que la app se traba con miles de canales.
+         */
+        private suspend fun aplicarLote(
+            ids: List<Long>,
+            onProgreso: (hechos: Int, total: Int) -> Unit,
+            operacion: (AsociacionActual, Instant) -> ActualizacionAsociacion,
+        ): ResultadoLote {
+            val objetivo = ids.distinct()
+            if (objetivo.isEmpty()) return ResultadoLote(0, emptyList())
+            val ahora = reloj()
+            val anteriores = mutableListOf<AsociacionEntity>()
+            var afectadas = 0
+            var procesadas = 0
+            onProgreso(0, objetivo.size)
+            db.withTransaction {
+                for (bloque in objetivo.chunked(TAMANO_BLOQUE)) {
+                    val filas = db.asociacionDao().porIds(bloque)
+                    val actualizaciones = mutableListOf<AsociacionEntity>()
+                    for (fila in filas) {
+                        val nueva = operacion(fila.aModelo(), ahora).aEntidad(ahora)
+                        if (nueva.estado != fila.estado) {
+                            anteriores += fila
+                            actualizaciones += nueva
+                        }
+                    }
+                    if (actualizaciones.isNotEmpty()) {
+                        db.asociacionDao().actualizarTodos(actualizaciones)
+                        afectadas += actualizaciones.size
+                    }
+                    procesadas += bloque.size
+                    onProgreso(procesadas, objetivo.size)
+                }
+            }
+            return ResultadoLote(afectadas, anteriores)
+        }
 
         /**
          * Confirma propuestas heurísticas heredadas cuando el `tvg-id` del
@@ -78,18 +191,12 @@ class AsociacionRepositorio
          * intactas. Devuelve cuántas filas se confirmaron.
          */
         suspend fun confirmarPropuestasUnicas(fuenteGuiaId: Long): Int {
+            val canales = db.canalDao().todosConTvgId()
             val porTvgId =
-                db
-                    .canalDao()
-                    .todosConTvgId()
-                    .mapNotNull { canal ->
-                        canal.tvgId
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.lowercase()
-                            ?.let { clave -> clave to canal.id }
-                    }
-                    .groupBy({ it.first }, { it.second })
+                ClasificadorAsociaciones.agruparPorTvgId(
+                    canales.map { canal -> CanalAsociable(canal.id, canal.tvgId) },
+                )
+            val tvgPorCanal = canales.associate { canal -> canal.id to canal.tvgId }
             val ahora = reloj()
             var confirmadas = 0
             val propuestas =
@@ -98,8 +205,14 @@ class AsociacionRepositorio
                         fila.origen == OrigenAsociacion.HEURISTICA.valor
                 }
             for (fila in propuestas) {
-                val canalUnico = porTvgId[fila.channelIdTexto.trim().lowercase()]?.singleOrNull()
-                if (canalUnico == fila.canalId) {
+                val exacta =
+                    ClasificadorAsociaciones.clasificar(
+                        canalId = fila.canalId,
+                        canalTvgId = tvgPorCanal[fila.canalId],
+                        channelIdTexto = fila.channelIdTexto,
+                        canalesPorTvgId = porTvgId,
+                    ) == ClaseCoincidencia.EXACTA
+                if (exacta) {
                     val existente = fila.aModelo()
                     val actualizacion = OperacionesAsociacion.confirmar(existente, observacionDe(existente), ahora)
                     db.asociacionDao().actualizar(actualizacion.aEntidad(ahora))
@@ -145,15 +258,15 @@ class AsociacionRepositorio
 
         private suspend fun mutar(
             id: Long,
-            operacion: (AsociacionActual, Instant) -> com.copernicotv.core.epg.ActualizacionAsociacion,
+            operacion: (AsociacionActual, Instant) -> ActualizacionAsociacion,
         ): AsociacionVista? {
             val fila = db.asociacionDao().porId(id) ?: return null
             val ahora = reloj()
             val actualizacion = operacion(fila.aModelo(), ahora)
             val nueva = actualizacion.aEntidad(ahora)
             db.asociacionDao().actualizar(nueva)
-            return db.asociacionDao().porId(id)?.let { fila ->
-                fila.aVista(db.canalDao().porId(fila.canalId)?.nombre)
+            return db.asociacionDao().porId(id)?.let { actualizada ->
+                actualizada.aVista(db.canalDao().porId(actualizada.canalId))
             }
         }
 
@@ -180,6 +293,9 @@ class AsociacionRepositorio
         private companion object {
             /** Tope de filas del selector; suficiente para buscar y elegir. */
             const val LIMITE_CATALOGO = 50
+
+            /** Filas por bloque en operaciones masivas; evita listas gigantes. */
+            const val TAMANO_BLOQUE = 250
         }
 
         private fun AsociacionEntity.aModelo(): AsociacionActual =
@@ -196,11 +312,11 @@ class AsociacionRepositorio
                 confirmadaEn = confirmadaEn,
             )
 
-        private fun AsociacionEntity.aVista(nombreCanal: String?): AsociacionVista =
+        private fun AsociacionEntity.aVista(canal: CanalEntity?): AsociacionVista =
             AsociacionVista(
                 id = id,
                 canalId = canalId,
-                canalNombre = nombreCanal,
+                canalNombre = canal?.nombre,
                 channelIdTexto = channelIdTexto,
                 fuenteGuiaId = fuenteGuiaId,
                 estado = EstadoAsociacion.desde(estado) ?: EstadoAsociacion.SOSPECHOSA,
@@ -209,9 +325,28 @@ class AsociacionRepositorio
                 huellaValor = huellaValor,
                 confirmadaEn = confirmadaEn,
                 ultimaObservacion = ultimaObservacion,
+                canalTvgId = canal?.tvgId,
+                nombresGuia = SenalesFuertes.desdeJson(senalesFuertes).nombres,
             )
 
-        private fun com.copernicotv.core.epg.ActualizacionAsociacion.aEntidad(ahora: Instant): AsociacionEntity =
+        private fun AsociacionConDetalle.aVista(): AsociacionVista =
+            AsociacionVista(
+                id = id,
+                canalId = canalId,
+                canalNombre = canalNombre,
+                channelIdTexto = channelIdTexto,
+                fuenteGuiaId = fuenteGuiaId,
+                estado = EstadoAsociacion.desde(estado) ?: EstadoAsociacion.SOSPECHOSA,
+                origen = OrigenAsociacion.entries.firstOrNull { it.valor == origen } ?: OrigenAsociacion.MANUAL,
+                huellaVersion = huellaVersion,
+                huellaValor = huellaValor,
+                confirmadaEn = confirmadaEn,
+                ultimaObservacion = ultimaObservacion,
+                canalTvgId = canalTvgId,
+                nombresGuia = SenalesFuertes.desdeJson(senalesFuertes).nombres,
+            )
+
+        private fun ActualizacionAsociacion.aEntidad(ahora: Instant): AsociacionEntity =
             AsociacionEntity(
                 id = id ?: 0,
                 canalId = canalId,

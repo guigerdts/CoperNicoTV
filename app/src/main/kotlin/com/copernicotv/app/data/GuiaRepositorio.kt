@@ -6,6 +6,7 @@ import androidx.paging.PagingData
 import androidx.paging.map
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.data.db.dao.CanalConGuia
+import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.app.data.db.entities.ProgramaEntity
 import com.copernicotv.core.epg.EstadoAsociacion
 import kotlinx.coroutines.flow.Flow
@@ -68,6 +69,9 @@ class GuiaRepositorio
     constructor(
         private val db: AppDatabase,
     ) {
+        /** Fuentes de guía configuradas, sin exponer el DAO a la capa de UI. */
+        suspend fun fuentesGuia(): List<FuenteGuiaEntity> = db.fuenteGuiaDao().todas()
+
         suspend fun canalesConGuia(
             fuenteGuiaId: Long? = null,
             ahora: Instant = Instant.now(),

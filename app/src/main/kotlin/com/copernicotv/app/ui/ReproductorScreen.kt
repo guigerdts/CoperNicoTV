@@ -23,13 +23,16 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +84,9 @@ import com.copernicotv.app.player.formatearTiempo
 import com.copernicotv.app.player.nombreEstadoMotor
 import com.copernicotv.core.player.EstadoImagen
 import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 /** Etiqueta de la superficie de reproducción (E6-T1). */
@@ -94,6 +100,9 @@ const val TAG_REPRODUCTOR_FASE = "reproductor-fase"
 
 /** Etiqueta del error de reproducción. */
 const val TAG_REPRODUCTOR_ERROR = "reproductor-error"
+
+/** Etiqueta del botón que reintenta tras un error definitivo. */
+const val TAG_REPRODUCTOR_REINTENTAR = "reproductor-reintentar"
 
 /** Etiqueta del control de vuelta al catálogo. */
 const val TAG_REPRODUCTOR_VOLVER = "reproductor-volver"
@@ -249,53 +258,59 @@ fun ReproductorScreen(
         )
     LaunchedEffect(canalId) { viewModel.cargar(canalId) }
     BackHandler(onBack = salir)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(ColoresVideo.velo)
-                .testTag(TAG_REPRODUCTOR),
-    ) {
-        when (val actual = estado) {
-            ReproductorUiState.Cargando ->
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            is ReproductorUiState.Error ->
-                ErrorReproduccion(
-                    codigo = actual.codigo,
-                    diagnostico = diagnostico,
-                    onVolver = salir,
-                )
-            is ReproductorUiState.Listo ->
-                SuperficieReproductor(
-                    datos = actual,
-                    estado = sesionEstado,
-                    pistas = estadoPistas,
-                    diagnostico = diagnostico,
-                    primarios = primarios,
-                    motor = viewModel.motor,
-                    solicitudSuperficie = solicitudSuperficie,
-                    modos =
-                        ModosReproductor(
-                            modo = modoAspecto,
-                            secundariosVisibles = controlesSecundariosVisibles,
-                            onCambiarModo = viewModel::alternarModoAspecto,
-                            onAlternarSecundarios = {
-                                viewModel.fijarControlesSecundarios(!controlesSecundariosVisibles)
-                            },
-                        ),
-                    navegar = navegar,
-                    accionesPistas =
-                        AccionesPistas(
-                            alSeleccionarAudio = viewModel::seleccionarAudio,
-                            alAudioAutomatico = viewModel::usarAudioAutomatico,
-                            alSeleccionarSubtitulos = viewModel::seleccionarSubtitulos,
-                            alSubtitulosAutomaticos = viewModel::usarSubtitulosAutomaticos,
-                            alDesactivarSubtitulos = viewModel::desactivarSubtitulos,
-                        ),
-                )
+    // Los controles del reproductor viven sobre video, fuera de `Surface`: el
+    // color de contenido por defecto es negro y los iconos desaparecían sobre
+    // el velo oscuro. Todo el árbol del reproductor hereda el texto claro.
+    CompositionLocalProvider(LocalContentColor provides ColoresVideo.texto) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(ColoresVideo.velo)
+                    .testTag(TAG_REPRODUCTOR),
+        ) {
+            when (val actual = estado) {
+                ReproductorUiState.Cargando ->
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                is ReproductorUiState.Error ->
+                    ErrorReproduccion(
+                        codigo = actual.codigo,
+                        diagnostico = diagnostico,
+                        onVolver = salir,
+                        onReintentar = viewModel::reintentar,
+                    )
+                is ReproductorUiState.Listo ->
+                    SuperficieReproductor(
+                        datos = actual,
+                        estado = sesionEstado,
+                        pistas = estadoPistas,
+                        diagnostico = diagnostico,
+                        primarios = primarios,
+                        motor = viewModel.motor,
+                        solicitudSuperficie = solicitudSuperficie,
+                        modos =
+                            ModosReproductor(
+                                modo = modoAspecto,
+                                secundariosVisibles = controlesSecundariosVisibles,
+                                onCambiarModo = viewModel::alternarModoAspecto,
+                                onAlternarSecundarios = {
+                                    viewModel.fijarControlesSecundarios(!controlesSecundariosVisibles)
+                                },
+                            ),
+                        navegar = navegar,
+                        accionesPistas =
+                            AccionesPistas(
+                                alSeleccionarAudio = viewModel::seleccionarAudio,
+                                alAudioAutomatico = viewModel::usarAudioAutomatico,
+                                alSeleccionarSubtitulos = viewModel::seleccionarSubtitulos,
+                                alSubtitulosAutomaticos = viewModel::usarSubtitulosAutomaticos,
+                                alDesactivarSubtitulos = viewModel::desactivarSubtitulos,
+                            ),
+                    )
+            }
         }
     }
 }
@@ -647,20 +662,36 @@ private fun BoxScope.BarraSuperior(
                     Modifier
                         .weight(1f)
                         .padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(
                     text = datos.nombre ?: stringResource(R.string.catalogo_sin_nombre),
                     color = ColoresVideo.texto,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = etiquetaFase(fase),
-                    color = ColoresVideo.texto.copy(alpha = 0.8f),
+                    color = ColoresVideo.textoSecundario,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.testTag(TAG_REPRODUCTOR_FASE),
                 )
+                datos.programaActual?.let { programa ->
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.reproductor_programa_actual,
+                                programa.titulo,
+                                horaTexto(programa.inicio),
+                                horaTexto(programa.fin),
+                            ),
+                        color = ColoresVideo.texto.copy(alpha = 0.9f),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             BotonControl(
                 etiqueta = stringResource(R.string.reproductor_diagnostico),
@@ -786,23 +817,26 @@ private fun FilaBotones(
             tag = TAG_REPRODUCTOR_ANTERIOR,
             onClick = acciones.alZapearAnterior,
             habilitado = zapeo.tieneAnterior,
-            paddingHorizontal = 8.dp,
-        ) { Text("«") }
+            paddingHorizontal = 10.dp,
+        ) { Text("«", style = MaterialTheme.typography.titleMedium) }
         BotonControl(
             etiqueta = stringResource(R.string.reproductor_pausar),
             tag = TAG_REPRODUCTOR_ALTERNAR,
             onClick = acciones.alAlternar,
+            destacado = true,
             modifier = Modifier.focusRequester(enfoqueAlternar),
-            paddingHorizontal = 8.dp,
+            paddingHorizontal = 14.dp,
         ) {
             // Glifo compacto por la misma razón que « y »: la palabra
             // completa vive en la descripción de contenido.
             Text(
-                if (fase == EstadoReproductor.REPRODUCIENDO) {
-                    "⏸"
-                } else {
-                    "▶"
-                },
+                text =
+                    if (fase == EstadoReproductor.REPRODUCIENDO) {
+                        "⏸"
+                    } else {
+                        "▶"
+                    },
+                style = MaterialTheme.typography.titleLarge,
             )
         }
         BotonControl(
@@ -810,8 +844,8 @@ private fun FilaBotones(
             tag = TAG_REPRODUCTOR_SIGUIENTE,
             onClick = acciones.alZapearSiguiente,
             habilitado = zapeo.tieneSiguiente,
-            paddingHorizontal = 8.dp,
-        ) { Text("»") }
+            paddingHorizontal = 10.dp,
+        ) { Text("»", style = MaterialTheme.typography.titleMedium) }
         // S17b: retroceso, avance y aspecto son controles secundarios fijos;
         // play/pausa es el control primario y permanece siempre.
         if (secundariosVisibles) {
@@ -880,7 +914,7 @@ private fun FilaVolumen(
             etiqueta = stringResource(R.string.reproductor_volumen_bajar),
             tag = TAG_REPRODUCTOR_VOLUMEN_BAJAR,
             onClick = acciones.alBajarVolumen,
-        ) { Text("−") }
+        ) { Text("−", style = MaterialTheme.typography.titleMedium) }
         Text(
             text = stringResource(R.string.reproductor_volumen_valor, (volumen * 100).roundToInt()),
             color = ColoresVideo.texto,
@@ -894,7 +928,7 @@ private fun FilaVolumen(
             etiqueta = stringResource(R.string.reproductor_volumen_subir),
             tag = TAG_REPRODUCTOR_VOLUMEN_SUBIR,
             onClick = acciones.alSubirVolumen,
-        ) { Text("+") }
+        ) { Text("+", style = MaterialTheme.typography.titleMedium) }
     }
 }
 
@@ -1141,6 +1175,11 @@ private fun Modifier.toquesReproductor(
         }
     }
 
+private val FORMATO_HORA_REPRODUCTOR: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Hora local legible del programa actual o siguiente (S7). */
+internal fun horaTexto(instante: Instant): String = FORMATO_HORA_REPRODUCTOR.format(instante.atZone(ZoneId.systemDefault()))
+
 @Composable
 private fun etiquetaFase(fase: EstadoReproductor): String =
     when (fase) {
@@ -1250,6 +1289,7 @@ private fun ErrorReproduccion(
     codigo: String,
     diagnostico: DiagnosticoReproductor,
     onVolver: () -> Unit,
+    onReintentar: () -> Unit,
 ) {
     var diagnosticoAbierto by rememberSaveable { mutableStateOf(false) }
     var diagnosticoPrevio by remember { mutableStateOf(false) }
@@ -1286,31 +1326,35 @@ private fun ErrorReproduccion(
                 Text(stringResource(R.string.reproductor_diagnostico))
             }
         }
-        Text(
-            text = stringResource(R.string.reproductor_error, codigo),
-            color = ColoresVideo.texto,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier =
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(24.dp)
-                    .testTag(TAG_REPRODUCTOR_ERROR),
-        )
-        if (diagnostico.intentosFallo > 1) {
+        Column(
+            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
-                text =
-                    stringResource(
-                        R.string.reproductor_recuperacion_fallida,
-                        diagnostico.intentosFallo,
-                    ),
-                color = ColoresVideo.texto.copy(alpha = 0.78f),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 88.dp)
-                        .testTag(TAG_REPRODUCTOR_INTENTOS),
+                text = stringResource(R.string.reproductor_error, codigo),
+                color = ColoresVideo.texto,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.testTag(TAG_REPRODUCTOR_ERROR),
             )
+            if (diagnostico.intentosFallo > 1) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.reproductor_recuperacion_fallida,
+                            diagnostico.intentosFallo,
+                        ),
+                    color = ColoresVideo.textoSecundario,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag(TAG_REPRODUCTOR_INTENTOS),
+                )
+            }
+            Button(
+                onClick = onReintentar,
+                modifier = Modifier.testTag(TAG_REPRODUCTOR_REINTENTAR),
+            ) {
+                Text(stringResource(R.string.reproductor_reintentar))
+            }
         }
         if (diagnosticoAbierto) {
             PanelDiagnostico(

@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -403,13 +405,26 @@ internal fun BotonControl(
     onClick: () -> Unit,
     habilitado: Boolean = true,
     seleccionado: Boolean = false,
+    destacado: Boolean = false,
     modifier: Modifier = Modifier,
     paddingHorizontal: Dp = 12.dp,
     contenido: @Composable () -> Unit,
 ) {
     var enfocado by remember { mutableStateOf(false) }
-    val forma = RoundedCornerShape(8.dp)
+    val forma = RoundedCornerShape(12.dp)
     val descripcionEstado = if (seleccionado) stringResource(R.string.reproductor_pista_seleccionada) else null
+    val fondo =
+        when {
+            destacado -> ColoresVideo.azul.copy(alpha = 0.85f)
+            seleccionado -> ColoresVideo.texto.copy(alpha = 0.18f)
+            else -> ColoresVideo.panel.copy(alpha = 0.78f)
+        }
+    val borde =
+        when {
+            enfocado -> ColoresVideo.azul
+            destacado -> ColoresVideo.azul
+            else -> ColoresVideo.texto.copy(alpha = 0.28f)
+        }
     Box(
         modifier =
             modifier
@@ -417,11 +432,18 @@ internal fun BotonControl(
                 .heightIn(min = 48.dp)
                 .testTag(tag)
                 .onFocusChanged { enfocado = it.isFocused }
+                .graphicsLayer {
+                    scaleX = if (enfocado) 1.05f else 1f
+                    scaleY = if (enfocado) 1.05f else 1f
+                    shadowElevation = if (enfocado) 10.dp.toPx() else 0f
+                    shape = forma
+                    clip = true
+                }
                 .clip(forma)
-                .background(if (seleccionado) ColoresVideo.texto.copy(alpha = 0.18f) else Color.Transparent)
+                .background(fondo)
                 .border(
                     width = if (enfocado) 2.dp else 1.dp,
-                    color = if (enfocado) ColoresVideo.texto else ColoresVideo.texto.copy(alpha = 0.32f),
+                    color = borde,
                     shape = forma,
                 )
                 .clickable(enabled = habilitado, onClick = onClick)
@@ -433,6 +455,11 @@ internal fun BotonControl(
                 .padding(horizontal = paddingHorizontal, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        contenido()
+        // Los controles viven sobre el video, fuera de cualquier `Surface`:
+        // sin este color explícito, los textos heredan el negro por defecto de
+        // `LocalContentColor` y los iconos quedan invisibles sobre el fondo oscuro.
+        CompositionLocalProvider(LocalContentColor provides ColoresVideo.texto) {
+            contenido()
+        }
     }
 }

@@ -31,6 +31,7 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 - T5 · S10 · pendiente (PASO 3, aparte) · Asociaciones por resolver en lote con selección, exactas vs. dudosas, deshacer, transacción y progreso; tests y GGA.
 - T6 · S6 · pendiente (PASO 4) · Guía en cuadrícula horaria con logos, línea roja de ahora, «Ir a ahora» y ficha del programa.
 - T7 · S7 · pendiente (PASO 5) · Controles del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, autoocultado y «Reintentar».
+- T8 · S5/S7 · hecho (L6) · Corregir cierre al buscar; controles del reproductor visibles, «Reintentar» y programa actual; verificar audio de canales.
 
 ## Log
 
@@ -77,3 +78,15 @@ Pedido del usuario: «Reproducir directo al tocar o pulsar Centro. Las acciones 
 - Tests: `PaisDerivadoTest` (6 en `:core`), `PaisDerivadoCatalogoTest`, `ProgramaActualCatalogoTest` (5), `CargadorLogoTest` (4), `InicioFormatoTest` (5) y `BusquedaCatalogoPersistenciaTest` en verde; `TemaCoperNicoTest` sigue en verde.
 - Verificación local: `:core:test`, `:app:testDebugUnitTest` focalizado (`InicioFormatoTest`, `PaisDerivadoCatalogoTest`, `BusquedaCatalogoPersistenciaTest`, `ProgramaActualCatalogoTest`, `CargadorLogoTest`, `TemaCoperNicoTest`), `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. No se ejecutó la suite instrumentada.
 - Próximo paso: instalar el APK en `emulator-5554`, abrir la app y esperar captura antes de PASO 3 (Asociaciones por resolver).
+
+### L6 — Cierre al buscar, reproductor y audio (2026-12-27)
+
+Pedido del usuario: «cuando intendo digitar un canal para buscarlo, se cierra la app investiga eso y resolver esplicitamente. la pantalla del reproductor hay me optimizarla y mejorarla... los canales no tiene audio verificar eso por favor. cuando soluciones sigue con paso 3».
+
+- Cierre al buscar: el búfer de fallos registraba `IndexOutOfBoundsException: Illegal attempt to access index 50 in ItemSnapshotList of size 50` (también `index 0 in ... size 0`) en `InicioCanalesKt.CuadriculaTarjetas` cada vez que se escribía en la búsqueda. Causa: `val total = resultados.itemCount` se leía fuera de `LazyVerticalGrid` y dentro se usaba `resultados.peek(indice)`; Paging reduce la instantánea al cambiar el texto y el índice viejo queda fuera de rango.
+- Corrección: `CuadriculaTarjetas` lee la instantánea vigente (`itemSnapshotList.items`) dentro del bloque perezoso y arma las filas con `filasCuadricula(modo, canales)` (solo posiciones existentes, sin índices retenidos); el `get` de Paging se usa acotado y con respaldo en la fila para avisar la visibilidad sin volver a romper si la lista cambia. Test de regresión `CuadriculaTarjetasTest` (vacío, cabeceras en modo Grupo, grupo nulo, modo Nombre, lista que se encoge).
+- Reproductor: los textos e iconos de `BotonControl` (`«`, `▶`, `⏸`, `»`, `−10 s`, `+10 s`, `Ajustar`, `Ocultar`, volumen) eran invisibles porque fuera de `Surface` el `LocalContentColor` por defecto es negro sobre el velo oscuro. Se provee `LocalContentColor` claro en la raíz de `ReproductorScreen` y en `BotonControl`, y se le da fondo translúcido al panel de cada control; el botón central de play/pausa queda destacado en azul con icono más grande. Se agregó «Reintentar» en la pantalla de error definitivo (`ReproductorViewModel.reintentar`), la línea «Ahora» con el programa actual en la cabecera (consultado junto al refresco de zapeo) y se conserva el canal vigente al reconstruir la sesión.
+- Audio: el emulador estaba lanzado con `-no-audio` (bandera de `emulator.exe`/`qemu-system-x86_64.exe`), por eso no se oía nada. Se reinició `emulator-5554` sin esa bandera (sin borrar datos): al reproducir un canal se observa `c2.android.aac.decoder` a 48 kHz estéreo y `AudioTrack` en estado `started` (`usage=USAGE_MEDIA`, `CONTENT_TYPE_MOVIE`); en otro canal corto se entregaron 984.064 cuadros antes de finalizar. El código no silencia audio: volumen inicial 100 %, `AudioAttributes` de medios y solo se deshabilita pista de subtítulos.
+- Verificación en `emulator-5554` (APK debug instalado): escribir y borrar en la búsqueda con la lista cargada y desplazada no cierra la app (sin entradas nuevas en `logcat -b crash`); controles del reproductor visibles en captura; reproducción y audio activos; el estado «Cargando en búfer» aparece cuando la fuente de prueba se corta y ExoPlayer queda en `STATE_BUFFERING` (comportamiento de red, no de la UI).
+- Verificación local: `:app:testDebugUnitTest` focalizado (`CuadriculaTarjetasTest`, `InicioFormatoTest`, paquetes `player.*` y `ui.*`, `ProgramaActualCatalogoTest`), `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. No se ejecutó la suite instrumentada.
+- Próximo paso: PASO 3 (Asociaciones por resolver, T5).

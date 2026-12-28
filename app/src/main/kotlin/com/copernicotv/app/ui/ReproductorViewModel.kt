@@ -9,6 +9,7 @@ import com.copernicotv.app.data.BusquedaCatalogoRepositorio
 import com.copernicotv.app.data.DiagnosticoRepositorio
 import com.copernicotv.app.data.HistorialRepositorio
 import com.copernicotv.app.data.PreferenciasReproduccion
+import com.copernicotv.app.data.ProgramaActual
 import com.copernicotv.app.data.RepositorioPreferenciasPista
 import com.copernicotv.app.data.RepositorioPreferenciasReproduccion
 import com.copernicotv.app.data.ReproductorRepositorio
@@ -59,6 +60,7 @@ sealed interface ReproductorUiState {
         val nombre: String?,
         val urlSaneada: String,
         val protocolo: ProtocoloStream,
+        val programaActual: ProgramaActual? = null,
     ) : ReproductorUiState {
         override fun toString(): String = "Listo(canalId=$canalId, protocolo=$protocolo)"
     }
@@ -155,6 +157,7 @@ class ReproductorViewModel
 
         private var sesion: SesionMedia3? = null
         private var canalCargado: Long? = null
+        private var ultimoCanalId: Long? = null
 
         /**
          * Marca de entrada en el Historial de la sesión vigente (H-01). Vive en
@@ -178,6 +181,7 @@ class ReproductorViewModel
             // Una carga en curso para el mismo Canal ya es dueña de la sesión:
             // repetirla la liberaría y reiniciaría el presupuesto de S20.
             if (canalCargado == canalId && (sesion != null || carga?.isActive == true)) return
+            ultimoCanalId = canalId
             canalCargado = canalId
             carga?.cancel()
             carga =
@@ -250,6 +254,13 @@ class ReproductorViewModel
             sesion?.alternar()
         }
 
+        /** Reintenta abrir el Canal vigente tras un error definitivo. */
+        fun reintentar() {
+            val id = ultimoCanalId ?: return
+            if (carga?.isActive == true) return
+            cargar(id)
+        }
+
         /** Zapea al Canal siguiente del Catálogo sin salir de la pantalla (E6-T6). */
         fun zapearSiguiente() = zapear(DireccionZapeo.SIGUIENTE)
 
@@ -295,12 +306,18 @@ class ReproductorViewModel
         private fun refrescarZapeo(canalId: Long) {
             viewModelScope.launch {
                 val vecinos = runCatching { busqueda.idsZapeo() }.getOrDefault(emptyList())
+                val programa =
+                    runCatching { busqueda.programasActuales(listOf(canalId))[canalId] }.getOrNull()
                 if (canalCargado != canalId) return@launch
                 _zapeo.value =
                     ZapeoEstado(
                         tieneAnterior = canalVecino(vecinos, canalId, DireccionZapeo.ANTERIOR) != null,
                         tieneSiguiente = canalVecino(vecinos, canalId, DireccionZapeo.SIGUIENTE) != null,
                     )
+                val vigente = _estado.value
+                if (vigente is ReproductorUiState.Listo && vigente.canalId == canalId) {
+                    _estado.value = vigente.copy(programaActual = programa)
+                }
             }
         }
 
@@ -405,13 +422,27 @@ class ReproductorViewModel
             val protocolo = protocoloActual ?: return
             val preferencias = preferenciasActuales
             val canalIdReconstruido = canalCargado
-            val nombreReconstruido = (_estado.value as? ReproductorUiState.Listo)?.nombre
+            val estadoPrevio = _estado.value as? ReproductorUiState.Listo
+            val nombreReconstruido = estadoPrevio?.nombre
+            val urlSaneadaPrevia = urlSaneadaActual
             cerrarSesion(conservarDiagnostico = true)
             canalCargado = null
             _estado.value = ReproductorUiState.Cargando
             abrirSesion(url, protocolo, preferencias, posicionInicialMs = posicionMs, canalId = canalIdReconstruido)
             // La sesión reconstruida tiene su propia fila de diagnóstico.
             registroDiagnosticos.abrir(canalIdReconstruido, nombreReconstruido, url)
+            // La reconstrucción de imagen no debe dejar la pantalla en «Cargando»
+            // ni perder el Canal vigente para el zapeo y el diagnóstico.
+            canalCargado = canalIdReconstruido
+            if (canalIdReconstruido != null) {
+                _estado.value =
+                    estadoPrevio ?: ReproductorUiState.Listo(
+                        canalId = canalIdReconstruido,
+                        nombre = nombreReconstruido,
+                        urlSaneada = urlSaneadaPrevia ?: sanearUrl(url),
+                        protocolo = protocolo,
+                    )
+            }
         }
 
         /** Solo para pruebas: fuerza la ruta de reconstrucción sin tocar la escalera. */

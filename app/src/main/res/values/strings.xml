@@ -178,6 +178,8 @@
     <string name="catalogo_reproducir">Reproducir</string>
     <string name="reproductor_volver">Volver</string>
     <string name="reproductor_error">No se pudo reproducir: %1$s</string>
+    <string name="reproductor_reintentar">Reintentar</string>
+    <string name="reproductor_programa_actual">Ahora: %1$s · %2$s–%3$s</string>
     <string name="reproductor_play">Play</string>
     <string name="reproductor_pausar">Pausa</string>
     <string name="reproductor_retroceder">Retroceder 10 segundos</string>

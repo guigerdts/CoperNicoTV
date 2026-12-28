@@ -352,7 +352,6 @@ private fun CuadriculaTarjetas(
     onAcciones: (CanalBusqueda) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val total = resultados.itemCount
     LazyVerticalGrid(
         columns = GridCells.Fixed(columnas),
         state = estadoCuadricula,
@@ -360,28 +359,37 @@ private fun CuadriculaTarjetas(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        for (indice in 0 until total) {
-            val canal = resultados.peek(indice)
-            val anterior = resultados.peek((indice - 1).coerceAtLeast(0))
-            if (canal != null && correspondeCabecera(modo, indice, canal, anterior)) {
-                item(key = "grupo-$indice", span = { GridItemSpan(maxLineSpan) }) {
-                    CabeceraGrupoTarjeta(canal.grupoNombre)
+        // La instantánea se lee dentro del bloque perezoso: la cuadrícula se
+        // rearma cuando Paging cambia la lista (búsqueda, filtros, invalidación).
+        // Antes se calculaba `itemCount` afuera y se leía `peek(indice)` adentro;
+        // al encogerse la lista con la búsqueda quedaba un índice viejo y la app
+        // se cerraba con IndexOutOfBoundsException.
+        val filas = filasCuadricula(modo, resultados.itemSnapshotList.items)
+        for (fila in filas) {
+            if (fila.mostrarCabecera) {
+                item(key = "grupo-${fila.indice}", span = { GridItemSpan(maxLineSpan) }) {
+                    CabeceraGrupoTarjeta(fila.canal.grupoNombre)
                 }
             }
-            item(key = canal?.id ?: "indice-$indice") {
-                val actual = resultados[indice]
-                if (actual != null) {
-                    TarjetaCanal(
-                        canal = actual,
-                        indice = indice,
-                        esTv = esTv,
-                        logoSolicitado = logoSolicitado,
-                        ahoraMs = ahoraMs,
-                        focoSolicitado = canalEnFoco == actual.id,
-                        onReproducir = { onReproducir(actual) },
-                        onAcciones = { onAcciones(actual) },
-                    )
-                }
+            item(key = fila.canal.id) {
+                // `get` avisa a Paging que la posición está visible para cargar
+                // páginas siguientes; si la lista cambió, se usa la instantánea.
+                val actual =
+                    if (fila.indice < resultados.itemCount) {
+                        resultados[fila.indice] ?: fila.canal
+                    } else {
+                        fila.canal
+                    }
+                TarjetaCanal(
+                    canal = actual,
+                    indice = fila.indice,
+                    esTv = esTv,
+                    logoSolicitado = logoSolicitado,
+                    ahoraMs = ahoraMs,
+                    focoSolicitado = canalEnFoco == actual.id,
+                    onReproducir = { onReproducir(actual) },
+                    onAcciones = { onAcciones(actual) },
+                )
             }
         }
         if (resultados.loadState.append is LoadState.Loading) {
@@ -391,6 +399,32 @@ private fun CuadriculaTarjetas(
         }
     }
 }
+
+/** Fila de la cuadrícula de tarjetas con su cabecera de grupo opcional (S5). */
+internal data class FilaCuadricula(
+    val canal: CanalBusqueda,
+    val indice: Int,
+    val mostrarCabecera: Boolean,
+)
+
+/**
+ * Arma las filas de la cuadrícula desde una instantánea plana de Paging.
+ *
+ * Solo recorre posiciones existentes de la lista recibida, sin retener índices
+ * de una instantánea anterior: la lista puede encogerse en cualquier
+ * actualización mientras la cuadrícula se mide.
+ */
+internal fun filasCuadricula(
+    modo: ModoOrden,
+    canales: List<CanalBusqueda>,
+): List<FilaCuadricula> =
+    canales.mapIndexed { indice, canal ->
+        FilaCuadricula(
+            canal = canal,
+            indice = indice,
+            mostrarCabecera = correspondeCabecera(modo, indice, canal, canales.getOrNull(indice - 1)),
+        )
+    }
 
 private fun correspondeCabecera(
     modo: ModoOrden,

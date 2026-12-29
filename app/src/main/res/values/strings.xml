@@ -197,6 +197,13 @@
     <string name="guia_lote_progreso">Procesando %1$d de %2$d…</string>
     <string name="guia_lote_resultado">Asociaciones afectadas: %1$d</string>
     <string name="guia_deshacer">Deshacer</string>
+    <string name="guia_ir_a_ahora">Ir a ahora</string>
+    <string name="guia_dia_anterior">Día anterior</string>
+    <string name="guia_dia_siguiente">Día siguiente</string>
+    <string name="guia_sin_informacion">Sin información</string>
+    <string name="guia_filtro_todas">Todas</string>
+    <string name="guia_filtro_favoritos">Favoritos</string>
+    <string name="guia_filtro_sin_resultados">Ningún canal coincide con el filtro.</string>
     <string name="catalogo_reproducir">Reproducir</string>
     <string name="reproductor_volver">Volver</string>
     <string name="reproductor_error">No se pudo reproducir: %1$s</string>

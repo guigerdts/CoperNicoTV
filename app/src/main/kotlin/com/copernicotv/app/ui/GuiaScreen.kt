@@ -48,21 +48,21 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import com.copernicotv.app.R
 import com.copernicotv.app.data.AsociacionVista
 import com.copernicotv.app.data.CanalGuia
-import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.CanalOpcion
 import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.app.data.ProgramaGuia
 import com.copernicotv.core.epg.ClaseCoincidencia
 import kotlinx.coroutines.delay
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -219,6 +219,7 @@ fun GuiaScreen(
     onBuscarCanales: (String) -> Unit,
     logoSolicitado: suspend (Long) -> ByteArray?,
     pendientesAcciones: PendientesAcciones,
+    cuadriculaAcciones: CuadriculaAcciones,
     onAbrirAdministracion: () -> Unit,
     onVolver: () -> Unit,
     conInsets: Boolean = true,
@@ -263,8 +264,10 @@ fun GuiaScreen(
                     estado = estado,
                     ahora = ahora,
                     acciones = pendientesAcciones,
+                    cuadriculaAcciones = cuadriculaAcciones,
                     logoSolicitado = logoSolicitado,
                     onAbrirCanal = onAbrirCanal,
+                    onAbrirDetalle = onAbrirDetalle,
                     onConfirmar = onConfirmarAsociacion,
                     onEditar = { editarId = it },
                     onRevocar = onRevocarAsociacion,
@@ -412,7 +415,7 @@ private fun MensajesGuia(
         )
         return
     }
-    if (estado.canales.isEmpty()) {
+    if (estado.cuadricula.isEmpty()) {
         Text(
             text = stringResource(R.string.guia_sin_canales),
             modifier = Modifier.testTag(TAG_SIN_GUIA),
@@ -420,17 +423,54 @@ private fun MensajesGuia(
     }
 }
 
-@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongParameterList")
 @Composable
 private fun ColumnScope.ListaGuia(
     estado: GuiaUiState,
     ahora: Instant,
     acciones: PendientesAcciones,
+    cuadriculaAcciones: CuadriculaAcciones,
     logoSolicitado: suspend (Long) -> ByteArray?,
     onAbrirCanal: (CanalGuia) -> Unit,
+    onAbrirDetalle: (ProgramaGuia) -> Unit,
     onConfirmar: (Long) -> Unit,
     onEditar: (Long) -> Unit,
     onRevocar: (Long) -> Unit,
+) {
+    if (estado.pendientes.isNotEmpty()) {
+        ListaPendientes(
+            estado = estado,
+            acciones = acciones,
+            logoSolicitado = logoSolicitado,
+            onConfirmar = onConfirmar,
+            onEditar = onEditar,
+            onRevocar = onRevocar,
+            modifier = Modifier.heightIn(max = 320.dp),
+        )
+    }
+    if (estado.cuadricula.isNotEmpty()) {
+        CuadriculaHoraria(
+            estado = estado,
+            ahora = ahora,
+            acciones = cuadriculaAcciones,
+            logoSolicitado = logoSolicitado,
+            onAbrirCanal = onAbrirCanal,
+            onAbrirDetalle = onAbrirDetalle,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Composable
+private fun ListaPendientes(
+    estado: GuiaUiState,
+    acciones: PendientesAcciones,
+    logoSolicitado: suspend (Long) -> ByteArray?,
+    onConfirmar: (Long) -> Unit,
+    onEditar: (Long) -> Unit,
+    onRevocar: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val visibles =
         remember(estado.pendientes, estado.clasePendientes, estado.consultaPendientes) {
@@ -438,75 +478,66 @@ private fun ColumnScope.ListaGuia(
         }
     val exactasTotales = estado.pendientes.count { estado.clasePendientes[it.id] == ClaseCoincidencia.EXACTA }
     LazyColumn(
-        modifier = Modifier.weight(1f).fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         state = rememberLazyListState(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (estado.pendientes.isNotEmpty()) {
-            item(key = "pendientes-cabecera") {
-                CabeceraPendientes(
-                    estado = estado,
-                    exactas = exactasTotales,
-                    acciones = acciones,
-                )
-            }
-            estado.progresoLote?.let { progreso ->
-                item(key = "pendientes-progreso") { ProgresoLoteFila(progreso) }
-            }
-            estado.resultadoLote?.takeIf { it.puedeDeshacer }?.let { resultado ->
-                item(key = "pendientes-deshacer") {
-                    BannerDeshacer(resultado = resultado, onDeshacer = acciones.onDeshacerLote)
-                }
-            }
-            if (visibles.exactas.isNotEmpty()) {
-                item(key = "pendientes-exactas") {
-                    TituloPendientes(stringResource(R.string.guia_exactas_titulo, visibles.exactas.size))
-                }
-                items(visibles.exactas, key = { "pendiente-${it.id}" }) { asociacion ->
-                    FilaPendiente(
-                        asociacion = asociacion,
-                        clase = ClaseCoincidencia.EXACTA,
-                        seleccionada = asociacion.id in estado.seleccionadas,
-                        logoSolicitado = logoSolicitado,
-                        onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
-                        onConfirmar = { onConfirmar(asociacion.id) },
-                        onEditar = { onEditar(asociacion.id) },
-                        onRevocar = { onRevocar(asociacion.id) },
-                    )
-                }
-            }
-            if (visibles.dudosas.isNotEmpty()) {
-                item(key = "pendientes-dudosas") {
-                    TituloPendientes(stringResource(R.string.guia_dudosas_titulo, visibles.dudosas.size))
-                }
-                items(visibles.dudosas, key = { "pendiente-${it.id}" }) { asociacion ->
-                    FilaPendiente(
-                        asociacion = asociacion,
-                        clase = ClaseCoincidencia.DUDOSA,
-                        seleccionada = asociacion.id in estado.seleccionadas,
-                        logoSolicitado = logoSolicitado,
-                        onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
-                        onConfirmar = { onConfirmar(asociacion.id) },
-                        onEditar = { onEditar(asociacion.id) },
-                        onRevocar = { onRevocar(asociacion.id) },
-                    )
-                }
-            }
-            if (visibles.exactas.isEmpty() && visibles.dudosas.isEmpty()) {
-                item(key = "pendientes-vacio") {
-                    Text(
-                        text = stringResource(R.string.guia_pendientes_sin_resultados),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+        item(key = "pendientes-cabecera") {
+            CabeceraPendientes(
+                estado = estado,
+                exactas = exactasTotales,
+                acciones = acciones,
+            )
+        }
+        estado.progresoLote?.let { progreso ->
+            item(key = "pendientes-progreso") { ProgresoLoteFila(progreso) }
+        }
+        estado.resultadoLote?.takeIf { it.puedeDeshacer }?.let { resultado ->
+            item(key = "pendientes-deshacer") {
+                BannerDeshacer(resultado = resultado, onDeshacer = acciones.onDeshacerLote)
             }
         }
-        items(estado.canales, key = { it.canal.canalId }) { fila ->
-            FilaCanal(
-                fila = fila,
-                ahora = ahora,
-                onAbrir = { onAbrirCanal(fila.canal) },
-            )
+        if (visibles.exactas.isNotEmpty()) {
+            item(key = "pendientes-exactas") {
+                TituloPendientes(stringResource(R.string.guia_exactas_titulo, visibles.exactas.size))
+            }
+            items(visibles.exactas, key = { "pendiente-${it.id}" }) { asociacion ->
+                FilaPendiente(
+                    asociacion = asociacion,
+                    clase = ClaseCoincidencia.EXACTA,
+                    seleccionada = asociacion.id in estado.seleccionadas,
+                    logoSolicitado = logoSolicitado,
+                    onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
+                    onConfirmar = { onConfirmar(asociacion.id) },
+                    onEditar = { onEditar(asociacion.id) },
+                    onRevocar = { onRevocar(asociacion.id) },
+                )
+            }
+        }
+        if (visibles.dudosas.isNotEmpty()) {
+            item(key = "pendientes-dudosas") {
+                TituloPendientes(stringResource(R.string.guia_dudosas_titulo, visibles.dudosas.size))
+            }
+            items(visibles.dudosas, key = { "pendiente-${it.id}" }) { asociacion ->
+                FilaPendiente(
+                    asociacion = asociacion,
+                    clase = ClaseCoincidencia.DUDOSA,
+                    seleccionada = asociacion.id in estado.seleccionadas,
+                    logoSolicitado = logoSolicitado,
+                    onAlternarSeleccion = { acciones.onAlternarSeleccion(asociacion.id) },
+                    onConfirmar = { onConfirmar(asociacion.id) },
+                    onEditar = { onEditar(asociacion.id) },
+                    onRevocar = { onRevocar(asociacion.id) },
+                )
+            }
+        }
+        if (visibles.exactas.isEmpty() && visibles.dudosas.isEmpty()) {
+            item(key = "pendientes-vacio") {
+                Text(
+                    text = stringResource(R.string.guia_pendientes_sin_resultados),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }
@@ -669,51 +700,6 @@ private fun ColumnScope.VistaCanal(
 }
 
 @Composable
-private fun FilaCanal(
-    fila: CanalGuiaFila,
-    ahora: Instant,
-    onAbrir: () -> Unit,
-) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                // DC-11: área táctil de fila de al menos 48 dp.
-                .heightIn(min = 48.dp)
-                .clickable(onClick = onAbrir)
-                .testTag(tagCanalGuia(fila.canal.canalId)),
-    ) {
-        Text(
-            text = fila.canal.nombre ?: stringResource(R.string.guia_canal_sin_nombre),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            text = stringResource(R.string.guia_ahora, fila.actual?.titulo ?: stringResource(R.string.guia_sin_programa)),
-        )
-        fila.actual?.let { programa ->
-            programa.categoria?.takeIf { it.isNotBlank() }?.let { categoria ->
-                Text(
-                    text = stringResource(R.string.guia_categoria, categoria),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            val fraccion = fraccionTranscurrida(programa.inicio, programa.fin, ahora)
-            LinearProgressIndicator(
-                progress = { fraccion },
-                modifier = Modifier.fillMaxWidth().testTag(tagProgresoGuia(fila.canal.canalId)),
-            )
-            Text(
-                text = stringResource(R.string.guia_progreso, (fraccion * 100).toInt()),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(
-            text = stringResource(R.string.guia_siguiente, fila.siguiente?.titulo ?: stringResource(R.string.guia_sin_programa)),
-        )
-    }
-}
-
-@Composable
 private fun FilaPrograma(
     programa: ProgramaGuia,
     onAbrir: () -> Unit,
@@ -791,7 +777,7 @@ private fun FilaPendiente(
                 onCheckedChange = { onAlternarSeleccion() },
                 modifier = Modifier.testTag(tagSeleccionPendiente(asociacion.id)),
             )
-            LogoPendiente(nombre = nombre, logo = logo)
+            LogoGuia(nombre = nombre, logo = logo)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -865,9 +851,10 @@ private fun FilaPendiente(
 }
 
 @Composable
-private fun LogoPendiente(
+internal fun LogoGuia(
     nombre: String,
     logo: ByteArray?,
+    tamano: Dp = 44.dp,
 ) {
     val colores = CoperNicoTema.colores
     val forma = RoundedCornerShape(10.dp)
@@ -875,7 +862,7 @@ private fun LogoPendiente(
     Box(
         modifier =
             Modifier
-                .size(44.dp)
+                .size(tamano)
                 .clip(forma)
                 .background(
                     Brush.linearGradient(
@@ -1043,24 +1030,12 @@ private fun DialogoEditarAsociacion(
     )
 }
 
-private fun rangoLocal(
+internal fun rangoLocal(
     inicio: Instant,
     fin: Instant,
 ): String = "${horaLocal(inicio)}–${horaLocal(fin)}"
 
-/** Fracción transcurrida del programa actual, acotada al rango [0, 1]. */
-private fun fraccionTranscurrida(
-    inicio: Instant,
-    fin: Instant,
-    ahora: Instant,
-): Float {
-    val total = Duration.between(inicio, fin).toMillis()
-    if (total <= 0L) return 0f
-    val transcurrido = Duration.between(inicio, ahora).toMillis()
-    return (transcurrido.toDouble() / total).coerceIn(0.0, 1.0).toFloat()
-}
-
-private fun horaLocal(instante: Instant): String =
+internal fun horaLocal(instante: Instant): String =
     DateTimeFormatter
         .ofLocalizedTime(FormatStyle.SHORT)
         .withZone(ZoneId.systemDefault())

@@ -6,12 +6,15 @@ import androidx.paging.PagingData
 import androidx.paging.map
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.data.db.dao.CanalConGuia
+import com.copernicotv.app.data.db.dao.ProgramaCuadricula
 import com.copernicotv.app.data.db.entities.FuenteGuiaEntity
 import com.copernicotv.app.data.db.entities.ProgramaEntity
 import com.copernicotv.core.epg.EstadoAsociacion
+import com.copernicotv.core.epg.FilaConFiltros
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Instant
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,6 +58,21 @@ data class CanalGuiaFila(
     val actual: ProgramaGuia?,
     val siguiente: ProgramaGuia?,
 )
+
+/**
+ * Fila de la cuadrícula horaria de la Guía (S6).
+ *
+ * Un Canal con Asociación confirmada siempre tiene fila; si no hay programas
+ * en la ventana del día, [programas] queda vacío y la UI muestra «Sin
+ * información». [categoria] es el Grupo visible de la Lista activa y
+ * [favorito] sale de `Favorito`.
+ */
+data class CanalCuadricula(
+    val canal: CanalGuia,
+    override val categoria: String?,
+    override val favorito: Boolean,
+    val programas: List<ProgramaGuia>,
+) : FilaConFiltros
 
 /**
  * Consultas de lectura de la guía publicada (E5-T5).
@@ -160,6 +178,57 @@ class GuiaRepositorio
                 it.estado in ESTADOS_POR_RESOLVER
             }
 
+        /**
+         * Filas de la cuadrícula horaria para una ventana (S6).
+         *
+         * Incluye todos los Canales con Asociación confirmada, tengan o no
+         * programas en la ventana, para que los que no tienen guía muestren
+         * «Sin información». La programación se trae en una sola consulta por
+         * lote; la categoría y el favorito también se resuelven por lote.
+         */
+        suspend fun cuadricula(
+            fuenteGuiaId: Long? = null,
+            desde: Instant,
+            hasta: Instant,
+        ): List<CanalCuadricula> {
+            val canales = canalesConfirmados(fuenteGuiaId)
+            if (canales.isEmpty()) return emptyList()
+            val elegidos = canales.associateBy { it.canalId }
+            val programas =
+                db
+                    .asociacionDao()
+                    .programasCuadricula(fuenteGuiaId, desde, hasta)
+                    .filter { fila -> elegidos[fila.canalId]?.fuenteGuiaId == fila.fuenteGuiaId }
+                    .groupBy({ it.canalId }, { it.aProgramaGuia() })
+            val categorias =
+                db
+                    .grupoDao()
+                    .gruposDeCanalesListaActiva()
+                    .associate { it.canalId to it.grupo }
+            val favoritos = db.favoritoDao().canalesFavoritos().toSet()
+            return canales.map { canal ->
+                CanalCuadricula(
+                    canal = canal,
+                    categoria = categorias[canal.canalId],
+                    favorito = canal.canalId in favoritos,
+                    programas = programas[canal.canalId].orEmpty(),
+                )
+            }
+        }
+
+        /**
+         * Canales con Asociación confirmada, uno por Canal con la Asociación de
+         * menor `fuenteGuiaId`, igual que [elegirAsociacion].
+         */
+        private suspend fun canalesConfirmados(fuenteGuiaId: Long?): List<CanalGuia> =
+            db
+                .asociacionDao()
+                .conCanalYGuia(fuenteGuiaId)
+                .filter { it.estado == EstadoAsociacion.CONFIRMADA.valor }
+                .groupBy { it.canalId }
+                .map { (_, asociaciones) -> asociaciones.minBy { it.fuenteGuiaId }.aModelo() }
+                .sortedWith(compareBy({ it.nombre.orEmpty().lowercase(Locale.ROOT) }, { it.canalId }))
+
         private suspend fun elegirAsociacion(
             canalId: Long,
             fuenteGuiaId: Long?,
@@ -176,6 +245,21 @@ class GuiaRepositorio
                 channelIdTexto = channelIdTexto,
                 fuenteGuiaId = fuenteGuiaId,
                 generacionId = generacionId,
+            )
+
+        private fun ProgramaCuadricula.aProgramaGuia(): ProgramaGuia =
+            ProgramaGuia(
+                id = id,
+                canalId = canalId,
+                channelIdTexto = channelIdTexto,
+                titulo = titulo,
+                inicio = inicio,
+                fin = fin,
+                descripcion = descripcion,
+                subtitulo = subtitulo,
+                categoria = categoria,
+                episodeNum = episodeNum,
+                idioma = idioma,
             )
 
         private fun ProgramaEntity.aModelo(canalId: Long): ProgramaGuia =

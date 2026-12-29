@@ -30,6 +30,22 @@ data class ProgramaActualFila(
     val fin: Instant,
 )
 
+/** Programa de un Canal con guía dentro de una ventana, resuelto por lote (S6). */
+data class ProgramaCuadricula(
+    val canalId: Long,
+    val fuenteGuiaId: Long,
+    val id: Long,
+    val channelIdTexto: String,
+    val titulo: String,
+    val inicio: Instant,
+    val fin: Instant,
+    val descripcion: String?,
+    val subtitulo: String?,
+    val categoria: String?,
+    val episodeNum: String?,
+    val idioma: String?,
+)
+
 /**
  * Asociación con los datos del Canal necesarios para comparar coincidencias
  * (S10): nombre y `tvg-id` del Canal, y las señales fuertes persistidas para
@@ -185,4 +201,38 @@ interface AsociacionDao {
         canalIds: List<Long>,
         ahora: Instant,
     ): List<ProgramaActualFila>
+
+    /**
+     * Programas de todos los Canales con Asociación confirmada dentro de una
+     * ventana, en una sola consulta para la cuadrícula horaria (S6).
+     *
+     * Devuelve también `fuenteGuiaId` para que el repositorio conserve solo la
+     * Asociación elegida por Canal (la de menor fuente, igual que al abrir un
+     * Canal). El orden deja los programas de cada Canal por inicio.
+     */
+    @Query(
+        """
+        SELECT a.canalId AS canalId, a.fuenteGuiaId AS fuenteGuiaId, p.id AS id,
+            p.channelIdTexto AS channelIdTexto, p.titulo AS titulo, p.inicio AS inicio,
+            p.fin AS fin, p.descripcion AS descripcion, p.subtitulo AS subtitulo,
+            p.categoria AS categoria, p.episodeNum AS episodeNum, p.idioma AS idioma
+        FROM Asociacion a
+        INNER JOIN FuenteGuia f ON f.id = a.fuenteGuiaId
+        INNER JOIN Programa p
+            ON p.generacionId = f.generacionPublicadaId
+            AND p.fuenteGuiaId = a.fuenteGuiaId
+            AND p.channelIdTexto = a.channelIdTexto
+        WHERE a.estado = 'confirmada'
+          AND f.generacionPublicadaId IS NOT NULL
+          AND (:fuenteGuiaId IS NULL OR a.fuenteGuiaId = :fuenteGuiaId)
+          AND p.fin > :desde
+          AND p.inicio < :hasta
+        ORDER BY a.canalId, a.fuenteGuiaId, p.inicio ASC, p.id ASC
+        """,
+    )
+    suspend fun programasCuadricula(
+        fuenteGuiaId: Long?,
+        desde: Instant,
+        hasta: Instant,
+    ): List<ProgramaCuadricula>
 }

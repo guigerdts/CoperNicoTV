@@ -35,6 +35,7 @@ import com.copernicotv.app.ui.ColeccionesUiState
 import com.copernicotv.app.ui.ConexionesScreen
 import com.copernicotv.app.ui.ConexionesViewModel
 import com.copernicotv.app.ui.CoperNicoTheme
+import com.copernicotv.app.ui.CuadriculaAcciones
 import com.copernicotv.app.ui.FuentesScreen
 import com.copernicotv.app.ui.FuentesViewModel
 import com.copernicotv.app.ui.GuiaScreen
@@ -310,6 +311,16 @@ private fun ContenidoGuia(
                 onDeshacerLote = guiaViewModel::deshacerLote,
             )
         }
+    val cuadriculaAcciones =
+        remember(guiaViewModel) {
+            CuadriculaAcciones(
+                onDiaAnterior = guiaViewModel::diaAnterior,
+                onDiaSiguiente = guiaViewModel::diaSiguiente,
+                onIrAhora = guiaViewModel::irAhora,
+                onSeleccionarCategoria = guiaViewModel::seleccionarCategoria,
+                onAlternarSoloFavoritos = guiaViewModel::alternarSoloFavoritos,
+            )
+        }
     key(programasFlow) {
         val programas = programasFlow.collectAsLazyPagingItems()
         GuiaScreen(
@@ -327,6 +338,7 @@ private fun ContenidoGuia(
             onBuscarCanales = guiaViewModel::buscarCanales,
             logoSolicitado = guiaViewModel::logoDe,
             pendientesAcciones = pendientesAcciones,
+            cuadriculaAcciones = cuadriculaAcciones,
             onAbrirAdministracion = onAbrirAdministracion,
             onVolver = onVolver,
             conInsets = false,

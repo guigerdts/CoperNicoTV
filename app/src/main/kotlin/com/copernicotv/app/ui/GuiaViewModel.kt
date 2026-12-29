@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import com.copernicotv.app.data.AsociacionRepositorio
 import com.copernicotv.app.data.AsociacionVista
+import com.copernicotv.app.data.CanalCuadricula
 import com.copernicotv.app.data.CanalGuia
 import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.CanalOpcion
@@ -14,6 +15,7 @@ import com.copernicotv.app.data.ProgramaGuia
 import com.copernicotv.app.data.ResultadoLote
 import com.copernicotv.core.epg.ClaseCoincidencia
 import com.copernicotv.core.epg.EstadoAsociacion
+import com.copernicotv.core.epg.ventanaDia
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -87,6 +91,16 @@ data class GuiaUiState(
     val canalesCatalogo: List<CanalOpcion> = emptyList(),
     /** El selector acotado tiene más resultados que los mostrados (H-05). */
     val hayMasCanales: Boolean = false,
+    /** Día local visible en la cuadrícula horaria (S6). */
+    val diaSeleccionado: LocalDate? = null,
+    /** Filas de la cuadrícula horaria del día elegido (S6). */
+    val cuadricula: List<CanalCuadricula> = emptyList(),
+    /** Categoría activa del filtro de la cuadrícula; `null` muestra todas (S6). */
+    val categoriaFiltro: String? = null,
+    /** Solo Canales favoritos en la cuadrícula (S6). */
+    val soloFavoritos: Boolean = false,
+    /** Contador que pide a la UI desplazarse hasta «ahora» (S6). */
+    val irAhoraSolicitado: Int = 0,
     val canalSeleccionado: CanalGuia? = null,
     val detalle: ProgramaGuia? = null,
     val error: String? = null,
@@ -100,6 +114,7 @@ data class GuiaUiState(
  * inicio, fin y descripción en hora local (S28). Las Asociaciones `propuesta`,
  * `sospechosa` o `ausente` se ofrecen para resolución manual (S27d/S27e).
  */
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class GuiaViewModel
     @Inject
@@ -117,6 +132,9 @@ class GuiaViewModel
 
         /** Reloj inyectable para pruebas de ventana temporal. */
         internal var reloj: () -> Instant = Instant::now
+
+        /** Zona horaria de la cuadrícula; inyectable para pruebas de día local. */
+        internal var zona: ZoneId = ZoneId.systemDefault()
 
         init {
             cargar()
@@ -138,6 +156,7 @@ class GuiaViewModel
                     seleccionadas = emptySet(),
                     lotePendiente = null,
                     resultadoLote = null,
+                    cuadricula = emptyList(),
                 )
             }
             _programas.value = flowOf(PagingData.empty())
@@ -248,6 +267,77 @@ class GuiaViewModel
 
         private var ultimoLote: ResultadoLote? = null
 
+        /** Cambia el día de la cuadrícula y recarga sus programas (S6). */
+        fun seleccionarDia(dia: LocalDate) {
+            if (_estado.value.diaSeleccionado == dia) return
+            _estado.update { it.copy(diaSeleccionado = dia) }
+            recargarCuadricula()
+        }
+
+        fun diaAnterior() {
+            seleccionarDia((_estado.value.diaSeleccionado ?: hoyLocal()).minusDays(1))
+        }
+
+        fun diaSiguiente() {
+            seleccionarDia((_estado.value.diaSeleccionado ?: hoyLocal()).plusDays(1))
+        }
+
+        /**
+         * Vuelve al día de hoy y pide a la UI desplazarse a la línea de «ahora»
+         * (S6). Recarga la programación porque pudo actualizarse mientras se
+         * miraba otro día.
+         */
+        fun irAhora() {
+            _estado.update {
+                it.copy(
+                    diaSeleccionado = hoyLocal(),
+                    irAhoraSolicitado = it.irAhoraSolicitado + 1,
+                )
+            }
+            recargarCuadricula()
+        }
+
+        /** Elige la categoría del filtro; la misma categoría la desactiva (S6). */
+        fun seleccionarCategoria(categoria: String?) {
+            _estado.update {
+                val nueva = categoria?.takeIf { valor -> valor.isNotBlank() }
+                it.copy(categoriaFiltro = if (it.categoriaFiltro == nueva) null else nueva)
+            }
+        }
+
+        fun alternarSoloFavoritos() {
+            _estado.update { it.copy(soloFavoritos = !it.soloFavoritos) }
+        }
+
+        private var trabajoCuadricula: Job? = null
+
+        private fun recargarCuadricula() {
+            val dia = _estado.value.diaSeleccionado ?: hoyLocal()
+            val seleccionada = _estado.value.fuenteSeleccionadaId
+            trabajoCuadricula?.cancel()
+            trabajoCuadricula =
+                viewModelScope.launch {
+                    try {
+                        val ventana = ventanaDia(dia, zona)
+                        val filas =
+                            if (seleccionada != null) {
+                                guia.cuadricula(seleccionada, ventana.inicio, ventana.fin)
+                            } else {
+                                emptyList()
+                            }
+                        if (_estado.value.diaSeleccionado == dia) {
+                            _estado.update { it.copy(cuadricula = filas) }
+                        }
+                    } catch (cancelacion: CancellationException) {
+                        throw cancelacion
+                    } catch (_: Exception) {
+                        _estado.update { it.copy(error = ERROR_CARGA) }
+                    }
+                }
+        }
+
+        private fun hoyLocal(): LocalDate = reloj().atZone(zona).toLocalDate()
+
         fun abrirCanal(canal: CanalGuia) {
             _estado.update { it.copy(canalSeleccionado = canal, detalle = null) }
             viewModelScope.launch {
@@ -336,6 +426,14 @@ class GuiaViewModel
                         } else {
                             emptyList()
                         }
+                    val dia = _estado.value.diaSeleccionado ?: hoyLocal()
+                    val ventana = ventanaDia(dia, zona)
+                    val cuadricula =
+                        if (seleccionada != null) {
+                            guia.cuadricula(seleccionada, ventana.inicio, ventana.fin)
+                        } else {
+                            emptyList()
+                        }
                     val pendientes =
                         if (seleccionada != null) {
                             asociaciones.listar(seleccionada).filter { it.estado in ESTADOS_POR_RESOLVER }
@@ -344,17 +442,23 @@ class GuiaViewModel
                         }
                     val clases = asociaciones.clasificar(pendientes)
                     val idsPendientes = pendientes.map { it.id }.toSet()
-                    _estado.update {
-                        it.copy(
+                    _estado.update { actual ->
+                        val diaVigente = actual.diaSeleccionado ?: dia
+                        actual.copy(
                             cargando = false,
                             fuentes = fuentes,
                             fuenteSeleccionadaId = seleccionada,
                             canales = canales,
                             pendientes = pendientes,
                             clasePendientes = clases,
-                            seleccionadas = it.seleccionadas intersect idsPendientes,
+                            seleccionadas = actual.seleccionadas intersect idsPendientes,
+                            diaSeleccionado = diaVigente,
+                            cuadricula = if (diaVigente == dia) cuadricula else actual.cuadricula,
                             error = null,
                         )
+                    }
+                    if (_estado.value.diaSeleccionado != dia) {
+                        recargarCuadricula()
                     }
                 } catch (cancelacion: CancellationException) {
                     throw cancelacion

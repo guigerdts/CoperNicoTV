@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -230,36 +229,38 @@ private fun ControlesCuadricula(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         OutlinedButton(
             onClick = acciones.onDiaAnterior,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier =
                 Modifier
+                    .width(48.dp)
                     .heightIn(min = 48.dp)
                     .testTag(TAG_DIA_ANTERIOR_GUIA)
                     .semantics { contentDescription = etiquetaAnterior },
         ) { Text("‹") }
         Text(
             text = dia?.let(::fechaDiaLocal).orEmpty(),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             color = colores.texto,
             maxLines = 1,
             textAlign = TextAlign.Center,
         )
         OutlinedButton(
             onClick = acciones.onDiaSiguiente,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier =
                 Modifier
+                    .width(48.dp)
                     .heightIn(min = 48.dp)
                     .testTag(TAG_DIA_SIGUIENTE_GUIA)
                     .semantics { contentDescription = etiquetaSiguiente },
         ) { Text("›") }
         Button(
             onClick = acciones.onIrAhora,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
             modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_IR_A_AHORA_GUIA),
         ) { Text(stringResource(R.string.guia_ir_a_ahora)) }
         SelectorFiltroDesplegable(
@@ -273,12 +274,19 @@ private fun ControlesCuadricula(
             onTodos = { acciones.onSeleccionarCategoria(null) },
             onOpcion = { categoria -> acciones.onSeleccionarCategoria(categoria) },
         )
-        FilterChip(
-            selected = estado.soloFavoritos,
-            onClick = acciones.onAlternarSoloFavoritos,
-            label = { Text(stringResource(R.string.guia_filtro_favoritos)) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
-        )
+        if (estado.soloFavoritos) {
+            Button(
+                onClick = acciones.onAlternarSoloFavoritos,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
+            ) { Text(stringResource(R.string.guia_filtro_favoritos)) }
+        } else {
+            OutlinedButton(
+                onClick = acciones.onAlternarSoloFavoritos,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
+            ) { Text(stringResource(R.string.guia_filtro_favoritos)) }
+        }
     }
 }
 

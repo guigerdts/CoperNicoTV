@@ -20,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -37,9 +39,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.copernicotv.app.R
 import com.copernicotv.app.data.CriteriosBusqueda
@@ -101,10 +104,10 @@ internal fun ShellInicio(
                     .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
             BarraSuperior(
+                pestana = pestana,
                 esTv = esTv,
                 criterios = criterios,
                 acciones = acciones,
-                onAjustes = { onPestana(PestanaInicio.AJUSTES) },
             )
             if (esTv) {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -123,12 +126,14 @@ internal fun ShellInicio(
 
 @Composable
 private fun BarraSuperior(
+    pestana: PestanaInicio,
     esTv: Boolean,
     criterios: CriteriosBusqueda,
     acciones: CatalogoAcciones,
-    onAjustes: () -> Unit,
 ) {
     val colores = CoperNicoTema.colores
+    // S12: el buscador solo existe en Canales; Ajustes vive en la navegación.
+    val mostrarBusqueda = pestana == PestanaInicio.CANALES
     val logo: @Composable () -> Unit = {
         Text(
             text = stringResource(R.string.inicio_logo),
@@ -138,14 +143,6 @@ private fun BarraSuperior(
             maxLines = 1,
             modifier = Modifier.testTag(TAG_LOGO_INICIO),
         )
-    }
-    val botonAjustes: @Composable () -> Unit = {
-        TextButton(
-            onClick = onAjustes,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_AJUSTES),
-        ) {
-            Text(stringResource(R.string.inicio_nav_ajustes))
-        }
     }
     val fondo =
         Modifier
@@ -160,27 +157,23 @@ private fun BarraSuperior(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             logo()
-            CampoBusqueda(
-                criterios = criterios,
-                acciones = acciones,
-                modifier = Modifier.weight(1f),
-            )
-            botonAjustes()
+            if (mostrarBusqueda) {
+                CampoBusqueda(
+                    criterios = criterios,
+                    acciones = acciones,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     } else {
         Column(
             modifier = fondo,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                logo()
-                botonAjustes()
+            logo()
+            if (mostrarBusqueda) {
+                CampoBusqueda(criterios = criterios, acciones = acciones, modifier = Modifier.fillMaxWidth())
             }
-            CampoBusqueda(criterios = criterios, acciones = acciones, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -192,38 +185,39 @@ private fun CampoBusqueda(
     modifier: Modifier = Modifier,
 ) {
     val manejadorFoco = LocalFocusManager.current
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedTextField(
-            value = criterios.texto,
-            onValueChange = acciones.onTexto,
-            label = { Text(stringResource(R.string.inicio_buscar)) },
-            singleLine = true,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .onPreviewKeyEvent { evento ->
-                        evento.type == KeyEventType.KeyUp &&
-                            when (evento.key) {
-                                Key.DirectionDown -> manejadorFoco.moveFocus(FocusDirection.Down)
-                                Key.DirectionUp -> manejadorFoco.moveFocus(FocusDirection.Up)
-                                else -> false
-                            }
-                    }
-                    .testTag(TAG_BUSCAR),
-        )
-        if (criterios.texto.isNotEmpty()) {
-            TextButton(
-                onClick = acciones.onLimpiar,
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_LIMPIAR),
-            ) {
-                Text(stringResource(R.string.catalogo_limpiar))
+    OutlinedTextField(
+        value = criterios.texto,
+        onValueChange = acciones.onTexto,
+        label = { Text(stringResource(R.string.inicio_buscar)) },
+        singleLine = true,
+        trailingIcon = {
+            // S12: un único «Limpiar» (X) en el buscador, visible si hay
+            // cualquier criterio activo.
+            if (hayCriteriosParaLimpiar(criterios)) {
+                IconButton(
+                    onClick = acciones.onLimpiar,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_LIMPIAR),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_cerrar),
+                        contentDescription = stringResource(R.string.catalogo_limpiar),
+                        tint = CoperNicoTema.colores.textoSecundario,
+                    )
+                }
             }
-        }
-    }
+        },
+        modifier =
+            modifier
+                .onPreviewKeyEvent { evento ->
+                    evento.type == KeyEventType.KeyUp &&
+                        when (evento.key) {
+                            Key.DirectionDown -> manejadorFoco.moveFocus(FocusDirection.Down)
+                            Key.DirectionUp -> manejadorFoco.moveFocus(FocusDirection.Up)
+                            else -> false
+                        }
+                }
+                .testTag(TAG_BUSCAR),
+    )
 }
 
 @Composable
@@ -303,8 +297,7 @@ private fun BotonNavegacion(
     ) {
         Text(
             text = stringResource(destino.etiqueta),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

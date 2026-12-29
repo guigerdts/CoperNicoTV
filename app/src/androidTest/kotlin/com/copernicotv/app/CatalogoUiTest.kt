@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
+import androidx.test.espresso.Espresso
 import com.copernicotv.app.data.PreferenciasOrden
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.data.db.entities.AparienciaEntity
@@ -48,6 +49,7 @@ import com.copernicotv.app.ui.TAG_DIRECCION
 import com.copernicotv.app.ui.TAG_ELIMINAR_LISTA
 import com.copernicotv.app.ui.TAG_FILTRO_FAVORITOS
 import com.copernicotv.app.ui.TAG_FILTRO_OCULTOS
+import com.copernicotv.app.ui.TAG_MENU_ORDEN
 import com.copernicotv.app.ui.TAG_NUEVA_LISTA
 import com.copernicotv.app.ui.TAG_NUEVO_CANAL
 import com.copernicotv.app.ui.TAG_RESULTADOS
@@ -154,7 +156,10 @@ class CatalogoUiTest {
         esperarHasta(descripcion = "quitar Favoritos deja de mostrar el canal 0 oculto") {
             composeRule.onAllNodesWithText("Canal A").fetchSemanticsNodes().isEmpty()
         }
-        composeRule.onNodeWithTag(TAG_FILTRO_OCULTOS).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_FILTRO_OCULTOS).performClick()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
         // Paging conserva la emisión anterior mientras aplica «mostrar ocultos».
         // Además, `LazyColumn` conserva por clave el primer elemento visible: al
         // insertarse el canal oculto en la posición 0 queda por encima del
@@ -243,12 +248,13 @@ class CatalogoUiTest {
     fun modoNombreOrdenaYlaDireccionSeInvierte() {
         sembrarCanales(nombres = listOf("Canal C", "Canal A", "Canal B"))
 
-        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").performClick()
         esperarTexto(0, "Canal A")
         esperarTexto(1, "Canal B")
         esperarTexto(2, "Canal C")
 
-        composeRule.onNodeWithTag(TAG_DIRECCION).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_DIRECCION).performClick()
         esperarHasta {
             composeRule.onAllNodesWithText("Descendente").fetchSemanticsNodes().isNotEmpty()
         }
@@ -261,7 +267,8 @@ class CatalogoUiTest {
     fun modoManualInvierteElOrdenSinTocarLaApariencia() {
         sembrarCanales()
 
-        composeRule.onNodeWithTag(TAG_DIRECCION).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_DIRECCION).performClick()
         esperarTexto(0, "Canal C")
         esperarTexto(1, "Canal B")
         esperarTexto(2, "Canal A")
@@ -280,7 +287,8 @@ class CatalogoUiTest {
             grupos = listOf("Grupo Z", "Grupo A", null),
         )
 
-        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "grupo").performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "grupo").performClick()
         esperarCabecera(0, "Grupo A")
         esperarCabecera(1, "Grupo Z")
         esperarCabecera(2, "sin-grupo")
@@ -301,12 +309,13 @@ class CatalogoUiTest {
                 ),
         )
 
-        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "recientes").performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "recientes").performClick()
         esperarTexto(0, "Canal A")
         esperarTexto(1, "Canal C")
         esperarTexto(2, "Canal B")
 
-        composeRule.onNodeWithTag(TAG_DIRECCION).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_DIRECCION).performClick()
         esperarTexto(0, "Canal C")
         esperarTexto(1, "Canal A")
         esperarTexto(2, "Canal B")
@@ -349,7 +358,8 @@ class CatalogoUiTest {
     fun laPreferenciaDeOrdenSobreviveARecrearLaActividad() {
         sembrarCanales()
 
-        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
+        composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").performClick()
         esperarHasta {
             runCatching {
                 composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").assertIsSelected()
@@ -362,6 +372,7 @@ class CatalogoUiTest {
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
         esperarHasta {
             runCatching {
                 composeRule.onNodeWithTag(PREFIJO_TAG_MODO_OPCION + "nombre").assertIsSelected()

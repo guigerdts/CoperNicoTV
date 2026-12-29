@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,13 +56,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -220,23 +222,6 @@ private fun ControlesInicio(
         onDireccion = acciones.onDireccion,
         mostrarFavoritos = !enFavoritos,
     )
-    val hayParaLimpiar =
-        if (enFavoritos) {
-            criterios.texto.isNotEmpty() ||
-                criterios.grupoId != null ||
-                criterios.pais != null ||
-                criterios.mostrarOcultos
-        } else {
-            hayCriteriosParaLimpiar(criterios)
-        }
-    if (hayParaLimpiar) {
-        TextButton(
-            onClick = acciones.onLimpiar,
-            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_LIMPIAR),
-        ) {
-            Text(stringResource(R.string.catalogo_limpiar))
-        }
-    }
     estado.mensajeAccion?.let { codigo ->
         Text(
             text = stringResource(R.string.catalogo_accion_error, codigo),
@@ -245,7 +230,9 @@ private fun ControlesInicio(
             modifier = Modifier.testTag(TAG_ERROR_ACCION),
         )
     }
-    if (pestana == PestanaInicio.CANALES) {
+    // S12: mientras se escribe una búsqueda, la cuadrícula queda despejada
+    // para ver los resultados con el teclado abierto.
+    if (pestana == PestanaInicio.CANALES && criterios.texto.isEmpty()) {
         AccesoRapido(
             recientes = recientes,
             onCanal = { reciente -> onAcciones(reciente.aCanalBusqueda()) },
@@ -452,7 +439,7 @@ private fun CabeceraGrupoTarjeta(grupoNombre: String?) {
 /** Tarjeta de Canal (S5): logo, nombre, programa actual y progreso rojo. */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
-private fun TarjetaCanal(
+internal fun TarjetaCanal(
     canal: CanalBusqueda,
     indice: Int,
     esTv: Boolean,
@@ -553,16 +540,9 @@ private fun TarjetaCanal(
                 ) {
                     Text(
                         text = nombre,
-                        style =
-                            if (esTv) {
-                                MaterialTheme.typography.titleSmall
-                            } else {
-                                MaterialTheme.typography.titleSmall
-                            },
+                        style = MaterialTheme.typography.titleSmall,
                         color = colores.texto,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text =
@@ -570,8 +550,6 @@ private fun TarjetaCanal(
                                 ?: stringResource(R.string.inicio_sin_informacion),
                         style = MaterialTheme.typography.bodySmall,
                         color = colores.textoSecundario,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -590,7 +568,7 @@ private fun TarjetaCanal(
                 )
             }
         }
-        TextButton(
+        IconButton(
             onClick = onAcciones,
             modifier =
                 Modifier
@@ -599,14 +577,10 @@ private fun TarjetaCanal(
                     .widthIn(min = 48.dp)
                     .testTag(PREFIJO_TAG_MAS_ACCIONES + indice),
         ) {
-            Text(
-                text = stringResource(R.string.inicio_mas_acciones),
-                style = MaterialTheme.typography.titleMedium,
-                modifier =
-                    Modifier
-                        .clearAndSetSemantics {
-                            contentDescription = descripcionAcciones
-                        },
+            Icon(
+                painter = painterResource(R.drawable.ic_mas_acciones),
+                contentDescription = descripcionAcciones,
+                tint = colores.textoSecundario,
             )
         }
     }

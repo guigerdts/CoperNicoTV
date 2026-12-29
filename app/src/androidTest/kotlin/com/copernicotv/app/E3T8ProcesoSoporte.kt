@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.test.espresso.Espresso
 import com.copernicotv.app.data.PreferenciasOrden
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.data.db.entities.AparienciaEntity
@@ -21,6 +22,7 @@ import com.copernicotv.app.ui.PREFIJO_TAG_CANAL
 import com.copernicotv.app.ui.PREFIJO_TAG_LISTA
 import com.copernicotv.app.ui.PREFIJO_TAG_MODO_OPCION
 import com.copernicotv.app.ui.TAG_LISTA_ACTIVA
+import com.copernicotv.app.ui.TAG_MENU_ORDEN
 import com.copernicotv.app.ui.TAG_RESULTADOS
 import com.copernicotv.core.identity.ClavePresentacion
 import com.copernicotv.core.orden.DireccionOrden
@@ -292,11 +294,15 @@ internal fun ReglaPrincipal.esperarTagE3T8(tag: String) {
 }
 
 internal fun ReglaPrincipal.esperarModoSeleccionadoE3T8(modo: ModoOrden) {
+    esperarTagE3T8(TAG_MENU_ORDEN)
+    onNodeWithTag(TAG_MENU_ORDEN).performScrollTo().performClick()
     esperarHastaE3T8 {
         runCatching {
-            onNodeWithTag(PREFIJO_TAG_MODO_OPCION + modo.codigo).performScrollTo().assertIsSelected()
+            onNodeWithTag(PREFIJO_TAG_MODO_OPCION + modo.codigo).assertIsSelected()
         }.isSuccess
     }
+    Espresso.pressBack()
+    waitForIdle()
 }
 
 internal fun ReglaPrincipal.seleccionarListaE3T8(

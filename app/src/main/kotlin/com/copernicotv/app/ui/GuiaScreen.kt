@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +21,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -47,8 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,12 +68,6 @@ import com.copernicotv.app.data.ProgramaGuia
 import com.copernicotv.core.epg.ClaseCoincidencia
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-
-/** Etiqueta del botón que vuelve al catálogo. */
-const val TAG_VOLVER_GUIA = "volver-guia"
 
 /** Etiqueta del botón que abre la administración de guías (S7, H-06). */
 const val TAG_ADMINISTRAR_GUIAS = "administrar-guias"
@@ -221,7 +219,6 @@ fun GuiaScreen(
     pendientesAcciones: PendientesAcciones,
     cuadriculaAcciones: CuadriculaAcciones,
     onAbrirAdministracion: () -> Unit,
-    onVolver: () -> Unit,
     conInsets: Boolean = true,
 ) {
     var editarId by remember { mutableStateOf<Long?>(null) }
@@ -251,11 +248,11 @@ fun GuiaScreen(
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-            CabeceraGuia(
-                onVolver = onVolver,
-                onAbrirAdministracion = onAbrirAdministracion,
-            )
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CabeceraGuia(onAbrirAdministracion = onAbrirAdministracion)
             SelectorFuentes(estado = estado, onSeleccionarFuente = onSeleccionarFuente)
             MensajesGuia(estado = estado, onReintentar = onReintentar)
             val seleccionado = estado.canalSeleccionado
@@ -307,30 +304,28 @@ fun GuiaScreen(
 }
 
 @Composable
-private fun CabeceraGuia(
-    onVolver: () -> Unit,
-    onAbrirAdministracion: () -> Unit,
-) {
+private fun CabeceraGuia(onAbrirAdministracion: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Button(
-            onClick = onVolver,
-            modifier = Modifier.testTag(TAG_VOLVER_GUIA),
-        ) {
-            Text(stringResource(R.string.guia_volver))
-        }
-        Button(
-            onClick = onAbrirAdministracion,
-            modifier = Modifier.testTag(TAG_ADMINISTRAR_GUIAS),
-        ) {
-            Text(stringResource(R.string.guia_administrar))
-        }
         Text(
             text = stringResource(R.string.guia_titulo),
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
+            color = CoperNicoTema.colores.texto,
+            modifier = Modifier.weight(1f),
         )
+        IconButton(
+            onClick = onAbrirAdministracion,
+            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_ADMINISTRAR_GUIAS),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_admin_guias),
+                contentDescription = stringResource(R.string.guia_administrar),
+                tint = CoperNicoTema.colores.azul,
+            )
+        }
     }
 }
 
@@ -341,7 +336,7 @@ private fun SelectorFuentes(
 ) {
     if (estado.fuentes.isEmpty()) return
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         estado.fuentes.forEach { fuente ->
@@ -360,7 +355,7 @@ private fun SelectorFuentes(
                 stringResource(
                     R.string.guia_fuente_estado,
                     fuente.estado,
-                    fuente.ultimaActualizacionEn?.let(::fechaLocal) ?: stringResource(R.string.guia_nunca),
+                    fuente.ultimaActualizacionEn?.let(::fechaHoraLocal) ?: stringResource(R.string.guia_nunca),
                 ),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.testTag(TAG_ESTADO_FUENTE_GUIA),
@@ -948,8 +943,8 @@ private fun DialogoDetalle(
                 programa.subtitulo?.takeIf { it.isNotBlank() }?.let { subtitulo ->
                     Text(text = subtitulo, style = MaterialTheme.typography.bodyMedium)
                 }
-                Text(stringResource(R.string.guia_detalle_inicio, fechaLocal(programa.inicio)))
-                Text(stringResource(R.string.guia_detalle_fin, fechaLocal(programa.fin)))
+                Text(stringResource(R.string.guia_detalle_inicio, fechaHoraLocal(programa.inicio)))
+                Text(stringResource(R.string.guia_detalle_fin, fechaHoraLocal(programa.fin)))
                 programa.categoria?.takeIf { it.isNotBlank() }?.let { categoria ->
                     Text(stringResource(R.string.guia_categoria, categoria))
                 }
@@ -1029,20 +1024,3 @@ private fun DialogoEditarAsociacion(
         },
     )
 }
-
-internal fun rangoLocal(
-    inicio: Instant,
-    fin: Instant,
-): String = "${horaLocal(inicio)}–${horaLocal(fin)}"
-
-internal fun horaLocal(instante: Instant): String =
-    DateTimeFormatter
-        .ofLocalizedTime(FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault())
-        .format(instante)
-
-private fun fechaLocal(instante: Instant): String =
-    DateTimeFormatter
-        .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault())
-        .format(instante)

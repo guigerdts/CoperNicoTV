@@ -3,14 +3,14 @@ package com.copernicotv.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.copernicotv.app.R
 import com.copernicotv.app.data.CriteriosBusqueda
@@ -32,7 +33,10 @@ import com.copernicotv.core.orden.ModoOrden
 /** Sufijo de la opción «todos» dentro de un selector de filtro. */
 private const val OPCION_TODOS = "todos"
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Filtros del catálogo (S4/S12): País, Categoría y Favoritos en una sola fila
+ * sin huecos; el orden y la visibilidad de ocultos viven en un menú.
+ */
 @Composable
 internal fun FiltrosYOrden(
     criterios: CriteriosBusqueda,
@@ -55,13 +59,14 @@ internal fun FiltrosYOrden(
             ?: stringResource(R.string.catalogo_categoria_todas)
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // S4: País y Categoría comparten una sola fila en todos los anchos.
+        // S12: los tres filtros comparten una fila en todos los anchos y los
+        // textos pueden ocupar varias líneas sin recortarse.
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Top,
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 SelectorFiltroDesplegable(
@@ -73,6 +78,7 @@ internal fun FiltrosYOrden(
                     prefijoTagOpcion = PREFIJO_TAG_PAIS,
                     onTodos = { onPais(null) },
                     onOpcion = onPais,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Box(modifier = Modifier.weight(1f)) {
@@ -85,37 +91,37 @@ internal fun FiltrosYOrden(
                     prefijoTagOpcion = PREFIJO_TAG_GRUPO,
                     onTodos = { onGrupo(null) },
                     onOpcion = { id -> onGrupo(id.toLongOrNull()) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-        // H-02: el resto de filtros se reparte en varias líneas y ninguno se
-        // recorta a escala 2.0.
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
             if (mostrarFavoritos) {
-                FilterChip(
-                    selected = criterios.soloFavoritos,
-                    onClick = onFavoritos,
-                    label = { Text(stringResource(R.string.catalogo_favoritos)) },
-                    modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS),
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    FilterChip(
+                        selected = criterios.soloFavoritos,
+                        onClick = onFavoritos,
+                        label = {
+                            Text(
+                                text = stringResource(R.string.catalogo_favoritos),
+                                textAlign = TextAlign.Center,
+                            )
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(TAG_FILTRO_FAVORITOS),
+                    )
+                }
             }
-            FilterChip(
-                selected = criterios.mostrarOcultos,
-                onClick = onMostrarOcultos,
-                label = { Text(stringResource(R.string.catalogo_mostrar_ocultos)) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_OCULTOS),
-            )
-            SelectorOrden(
-                modo = criterios.modo,
-                direccion = criterios.direccion,
-                onModo = onModo,
-                onDireccion = onDireccion,
-            )
         }
+        MenuOrden(
+            modo = criterios.modo,
+            direccion = criterios.direccion,
+            mostrarOcultos = criterios.mostrarOcultos,
+            onModo = onModo,
+            onDireccion = onDireccion,
+            onMostrarOcultos = onMostrarOcultos,
+        )
     }
 }
 
@@ -124,7 +130,7 @@ internal fun FiltrosYOrden(
  * opción es un `DropdownMenuItem` enfocable por sí mismo.
  */
 @Composable
-private fun SelectorFiltroDesplegable(
+internal fun SelectorFiltroDesplegable(
     etiqueta: String,
     etiquetaTodos: String,
     seleccionado: Boolean,
@@ -133,6 +139,8 @@ private fun SelectorFiltroDesplegable(
     prefijoTagOpcion: String,
     onTodos: () -> Unit,
     onOpcion: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    tagTodos: String = prefijoTagOpcion + OPCION_TODOS,
 ) {
     var expandido by remember { mutableStateOf(false) }
     Box {
@@ -140,7 +148,7 @@ private fun SelectorFiltroDesplegable(
             selected = seleccionado,
             onClick = { expandido = true },
             label = { Text(etiqueta) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
+            modifier = modifier.heightIn(min = 48.dp).testTag(tag),
         )
         DropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
             DropdownMenuItem(
@@ -149,7 +157,7 @@ private fun SelectorFiltroDesplegable(
                     onTodos()
                     expandido = false
                 },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(prefijoTagOpcion + OPCION_TODOS),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(tagTodos),
             )
             opciones.forEach { (id, texto) ->
                 DropdownMenuItem(
@@ -165,40 +173,74 @@ private fun SelectorFiltroDesplegable(
     }
 }
 
+/** Menú único con modo de orden, dirección y mostrar ocultos (S12). */
 @Composable
-private fun SelectorOrden(
+private fun MenuOrden(
     modo: ModoOrden,
     direccion: DireccionOrden,
+    mostrarOcultos: Boolean,
     onModo: (ModoOrden) -> Unit,
     onDireccion: () -> Unit,
+    onMostrarOcultos: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.testTag(TAG_MODO),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ModoOrden.entries.forEach { opcion ->
-            FilterChip(
-                selected = modo == opcion,
-                onClick = { onModo(opcion) },
-                label = { Text(stringResource(textoModo(opcion))) },
-                modifier = Modifier.testTag(PREFIJO_TAG_MODO_OPCION + opcion.codigo),
-            )
-        }
-        TextButton(
-            onClick = onDireccion,
-            modifier = Modifier.testTag(TAG_DIRECCION),
+    var expandido by remember { mutableStateOf(false) }
+    val etiquetaDireccion =
+        stringResource(
+            if (direccion == DireccionOrden.ASCENDENTE) {
+                R.string.catalogo_ascendente
+            } else {
+                R.string.catalogo_descendente
+            },
+        )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { expandido = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(TAG_MENU_ORDEN),
         ) {
             Text(
                 text =
                     stringResource(
-                        if (direccion == DireccionOrden.ASCENDENTE) {
-                            R.string.catalogo_ascendente
-                        } else {
-                            R.string.catalogo_descendente
-                        },
+                        R.string.catalogo_orden_resumen,
+                        stringResource(textoModo(modo)),
+                        etiquetaDireccion,
                     ),
+                textAlign = TextAlign.Center,
             )
+        }
+        DropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
+            Column(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp).testTag(TAG_MODO),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ModoOrden.entries.forEach { opcion ->
+                    FilterChip(
+                        selected = modo == opcion,
+                        onClick = { onModo(opcion) },
+                        label = { Text(stringResource(textoModo(opcion))) },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag(PREFIJO_TAG_MODO_OPCION + opcion.codigo),
+                    )
+                }
+                FilterChip(
+                    selected = mostrarOcultos,
+                    onClick = onMostrarOcultos,
+                    label = { Text(stringResource(R.string.catalogo_mostrar_ocultos)) },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag(TAG_FILTRO_OCULTOS),
+                )
+                TextButton(
+                    onClick = onDireccion,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(TAG_DIRECCION),
+                ) {
+                    Text(text = etiquetaDireccion)
+                }
+            }
         }
     }
 }

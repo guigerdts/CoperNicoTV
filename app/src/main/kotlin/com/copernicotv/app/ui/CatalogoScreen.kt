@@ -226,6 +226,9 @@ const val TAG_MODO = "orden-modo"
 /** Etiqueta del botón que invierte la dirección de ordenación. */
 const val TAG_DIRECCION = "orden-direccion"
 
+/** Etiqueta del botón que abre el menú de orden y visibilidad (S12). */
+const val TAG_MENU_ORDEN = "orden-menu"
+
 /** Prefijo de las etiquetas de cada opción de modo de ordenación. */
 const val PREFIJO_TAG_MODO_OPCION = "orden-modo-"
 

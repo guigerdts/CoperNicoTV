@@ -42,10 +42,6 @@ import com.copernicotv.app.data.FormularioGuia
 import com.copernicotv.app.data.GuiaAdministrada
 import com.copernicotv.app.data.MensajesErrorGuia
 import com.copernicotv.core.conexion.TipoConexion
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** Etiqueta del botón que vuelve a la guía. */
 const val TAG_VOLVER_GUIAS = "volver-guias"
@@ -445,9 +441,3 @@ private fun textoMetodoConexion(tipo: TipoConexion): String =
             TipoConexion.M3U -> R.string.conexiones_metodo_m3u
         },
     )
-
-private fun fechaHoraLocal(instante: Instant): String =
-    DateTimeFormatter
-        .ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault())
-        .format(instante)

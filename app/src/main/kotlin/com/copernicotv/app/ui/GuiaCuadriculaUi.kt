@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -46,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.copernicotv.app.R
 import com.copernicotv.app.data.CanalCuadricula
 import com.copernicotv.app.data.CanalGuia
-import com.copernicotv.app.data.CanalGuiaFila
 import com.copernicotv.app.data.ProgramaGuia
 import com.copernicotv.core.epg.BloquePrograma
 import com.copernicotv.core.epg.VentanaDia
@@ -55,9 +56,6 @@ import com.copernicotv.core.epg.filtrarCuadricula
 import com.copernicotv.core.epg.ventanaDia
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** Etiqueta de la cuadrícula horaria (S6). */
 const val TAG_CUADRICULA_GUIA = "cuadricula-guia"
@@ -77,6 +75,11 @@ const val TAG_FILTRO_TODAS_GUIA = "filtro-todas-guia"
 /** Etiqueta del filtro de favoritos (S6). */
 const val TAG_FILTRO_FAVORITOS_GUIA = "filtro-favoritos-guia"
 
+/** Etiqueta del selector desplegable de categorías (S11). */
+const val TAG_SELECTOR_CATEGORIA_GUIA = "selector-categoria-guia"
+
+private const val PREFIJO_TAG_CATEGORIA_GUIA = "filtro-categoria-guia-"
+
 /** Etiqueta del aviso «Sin información» de un Canal concreto (S6). */
 fun tagSinInformacionGuia(canalId: Long): String = "sin-informacion-guia-$canalId"
 
@@ -84,19 +87,14 @@ fun tagSinInformacionGuia(canalId: Long): String = "sin-informacion-guia-$canalI
 fun tagLineaAhoraGuia(canalId: Long): String = "linea-ahora-guia-$canalId"
 
 /** Etiqueta del filtro de una categoría concreta (S6). */
-fun tagFiltroCategoriaGuia(categoria: String): String = "filtro-categoria-guia-$categoria"
-
-/** Ancho fijo de la columna de Canales de la cuadrícula (S6). */
-private val ANCHO_CANAL_GUIA = 148.dp
-
-/** Ancho de una hora en el eje temporal de la cuadrícula (S6). */
-private val ANCHO_HORA_GUIA = 96.dp
-
-/** Alto de cada fila de la cuadrícula (S6). */
-private val ALTO_FILA_GUIA = 104.dp
+fun tagFiltroCategoriaGuia(categoria: String): String = PREFIJO_TAG_CATEGORIA_GUIA + categoria
 
 /** Ancho mínimo de un bloque de programa para que siga siendo tocable (S6). */
 private val ANCHO_MINIMO_BLOQUE_GUIA = 12.dp
+
+private val PADDING_CANAL_GUIA = 6.dp
+private val PADDING_BLOQUE_GUIA = 3.dp
+private val PADDING_TEXTO_BLOQUE_GUIA = 4.dp
 
 /** Eventos de la cuadrícula horaria (S6). */
 data class CuadriculaAcciones(
@@ -107,16 +105,15 @@ data class CuadriculaAcciones(
     val onAlternarSoloFavoritos: () -> Unit,
 )
 
-internal fun fechaDiaLocal(dia: LocalDate): String = dia.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-
 /**
- * Cuadrícula horaria de la Guía (S6).
+ * Cuadrícula horaria de la Guía (S6/S11).
  *
- * Cada Canal ocupa una fila: logo y nombre a la izquierda y sus programas a lo
- * largo del tiempo, con una línea roja para «ahora», selector de día, «Ir a
- * ahora» y filtros de categoría y favoritos. Los Canales sin programas en la
- * ventana muestran «Sin información». Tocar el Canal abre la vista temporal
- * paginada; tocar un programa abre su tarjeta de detalle.
+ * Cada Canal ocupa una fila: una columna fija y angosta con logo y nombre y
+ * sus programas a lo largo de un eje temporal ancho con desplazamiento
+ * horizontal, línea roja para «ahora», selector de día, «Ir a ahora» y filtros
+ * de categoría (desplegable) y favoritos. Los bloques demasiado angostos no
+ * muestran texto: su detalle se abre al tocarlos. Los Canales sin programas en
+ * la ventana muestran «Sin información».
  */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -130,7 +127,7 @@ internal fun CuadriculaHoraria(
     modifier: Modifier = Modifier,
 ) {
     val colores = CoperNicoTema.colores
-    val zona = remember { ZoneId.systemDefault() }
+    val zona = remember { java.time.ZoneId.systemDefault() }
     val dia = estado.diaSeleccionado
     val ventana = remember(dia, zona) { dia?.let { ventanaDia(it, zona) } }
     val marcas = remember(ventana) { ventana?.marcasHorarias().orEmpty() }
@@ -141,9 +138,15 @@ internal fun CuadriculaHoraria(
     val categorias = remember(estado.cuadricula) { categoriasCuadricula(estado.cuadricula) }
     val desplazamiento = rememberScrollState()
     val densidad = LocalDensity.current
+    val configuracion = LocalConfiguration.current
+    val escalaFuente = configuracion.fontScale
+    val anchoPantallaDp = configuracion.screenWidthDp.toFloat()
+    val anchoCanal = anchoCanalGuia(anchoPantallaDp, escalaFuente).dp
+    val anchoHora = anchoHoraGuia(anchoPantallaDp).dp
+    val altoFila = altoFilaGuia(escalaFuente).dp
     Column(
         modifier = modifier.fillMaxWidth().testTag(TAG_CUADRICULA_GUIA),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ControlesCuadricula(
             estado = estado,
@@ -152,7 +155,7 @@ internal fun CuadriculaHoraria(
             acciones = acciones,
         )
         if (ventana == null) return@Column
-        val anchoTotal = ANCHO_HORA_GUIA * marcas.size
+        val anchoTotal = anchoHora * marcas.size
         LaunchedEffect(estado.irAhoraSolicitado, ventana, anchoTotal) {
             val fraccion = ventana.fraccionAhora(ahora)
             if (fraccion == null) {
@@ -166,6 +169,8 @@ internal fun CuadriculaHoraria(
         CabeceraHoras(
             marcas = marcas,
             anchoTotal = anchoTotal,
+            anchoCanal = anchoCanal,
+            anchoHora = anchoHora,
             desplazamiento = desplazamiento,
         )
         if (filas.isEmpty()) {
@@ -179,15 +184,17 @@ internal fun CuadriculaHoraria(
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             state = rememberLazyListState(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(filas, key = { it.canal.canalId }) { fila ->
                 FilaCuadricula(
                     fila = fila,
-                    filaActual = estado.canales.firstOrNull { it.canal.canalId == fila.canal.canalId },
                     ventana = ventana,
                     ahora = ahora,
                     anchoTotal = anchoTotal,
+                    anchoCanal = anchoCanal,
+                    altoFila = altoFila,
+                    escalaFuente = escalaFuente,
                     desplazamiento = desplazamiento,
                     logoSolicitado = logoSolicitado,
                     onAbrirCanal = { onAbrirCanal(fila.canal) },
@@ -209,14 +216,17 @@ private fun ControlesCuadricula(
     val colores = CoperNicoTema.colores
     val etiquetaAnterior = stringResource(R.string.guia_dia_anterior)
     val etiquetaSiguiente = stringResource(R.string.guia_dia_siguiente)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val etiquetaTodas = stringResource(R.string.guia_filtro_todas)
+    val textoCategoria = estado.categoriaFiltro ?: etiquetaTodas
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             OutlinedButton(
                 onClick = acciones.onDiaAnterior,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier =
                     Modifier
                         .heightIn(min = 48.dp)
@@ -228,12 +238,11 @@ private fun ControlesCuadricula(
                 style = MaterialTheme.typography.titleSmall,
                 color = colores.texto,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(
                 onClick = acciones.onDiaSiguiente,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier =
                     Modifier
                         .heightIn(min = 48.dp)
@@ -242,6 +251,7 @@ private fun ControlesCuadricula(
             ) { Text("›") }
             Button(
                 onClick = acciones.onIrAhora,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_IR_A_AHORA_GUIA),
             ) { Text(stringResource(R.string.guia_ir_a_ahora)) }
         }
@@ -250,25 +260,22 @@ private fun ControlesCuadricula(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
-                selected = estado.categoriaFiltro == null,
-                onClick = { acciones.onSeleccionarCategoria(null) },
-                label = { Text(stringResource(R.string.guia_filtro_todas)) },
-                modifier = Modifier.testTag(TAG_FILTRO_TODAS_GUIA),
+            SelectorFiltroDesplegable(
+                etiqueta = "$textoCategoria ▾",
+                etiquetaTodos = etiquetaTodas,
+                seleccionado = estado.categoriaFiltro != null,
+                opciones = categorias.map { categoria -> categoria to categoria },
+                tag = TAG_SELECTOR_CATEGORIA_GUIA,
+                prefijoTagOpcion = PREFIJO_TAG_CATEGORIA_GUIA,
+                tagTodos = TAG_FILTRO_TODAS_GUIA,
+                onTodos = { acciones.onSeleccionarCategoria(null) },
+                onOpcion = { categoria -> acciones.onSeleccionarCategoria(categoria) },
             )
-            categorias.forEach { categoria ->
-                FilterChip(
-                    selected = estado.categoriaFiltro == categoria,
-                    onClick = { acciones.onSeleccionarCategoria(categoria) },
-                    label = { Text(categoria) },
-                    modifier = Modifier.testTag(tagFiltroCategoriaGuia(categoria)),
-                )
-            }
             FilterChip(
                 selected = estado.soloFavoritos,
                 onClick = acciones.onAlternarSoloFavoritos,
                 label = { Text(stringResource(R.string.guia_filtro_favoritos)) },
-                modifier = Modifier.testTag(TAG_FILTRO_FAVORITOS_GUIA),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
             )
         }
     }
@@ -278,11 +285,13 @@ private fun ControlesCuadricula(
 private fun CabeceraHoras(
     marcas: List<Instant>,
     anchoTotal: Dp,
+    anchoCanal: Dp,
+    anchoHora: Dp,
     desplazamiento: ScrollState,
 ) {
     val colores = CoperNicoTema.colores
     Row(modifier = Modifier.fillMaxWidth()) {
-        Spacer(modifier = Modifier.width(ANCHO_CANAL_GUIA))
+        Spacer(modifier = Modifier.width(anchoCanal))
         Row(modifier = Modifier.weight(1f).horizontalScroll(desplazamiento)) {
             Row(modifier = Modifier.width(anchoTotal)) {
                 marcas.forEach { marca ->
@@ -292,7 +301,7 @@ private fun CabeceraHoras(
                         color = colores.textoSecundario,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(ANCHO_HORA_GUIA).padding(start = 4.dp),
+                        modifier = Modifier.width(anchoHora).padding(start = PADDING_BLOQUE_GUIA),
                     )
                 }
             }
@@ -304,10 +313,12 @@ private fun CabeceraHoras(
 @Composable
 private fun FilaCuadricula(
     fila: CanalCuadricula,
-    filaActual: CanalGuiaFila?,
     ventana: VentanaDia,
     ahora: Instant,
     anchoTotal: Dp,
+    anchoCanal: Dp,
+    altoFila: Dp,
+    escalaFuente: Float,
     desplazamiento: ScrollState,
     logoSolicitado: suspend (Long) -> ByteArray?,
     onAbrirCanal: () -> Unit,
@@ -330,66 +341,45 @@ private fun FilaCuadricula(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = ALTO_FILA_GUIA)
-                .panelCoperNico(RoundedCornerShape(14.dp)),
+                .heightIn(min = altoFila)
+                .panelCoperNico(RoundedCornerShape(12.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier =
                 Modifier
-                    .width(ANCHO_CANAL_GUIA)
-                    .heightIn(min = ALTO_FILA_GUIA)
+                    .width(anchoCanal)
+                    .heightIn(min = altoFila)
                     .clickable(onClick = onAbrirCanal)
                     .testTag(tagCanalGuia(fila.canal.canalId))
-                    .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                    .padding(PADDING_CANAL_GUIA),
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                LogoGuia(nombre = nombre, logo = logo, tamano = 32.dp)
+                LogoGuia(nombre = nombre, logo = logo, tamano = 24.dp)
                 Text(
                     text = nombre,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = colores.texto,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            Text(
-                text =
-                    stringResource(
-                        R.string.guia_ahora,
-                        filaActual?.actual?.titulo ?: stringResource(R.string.guia_sin_programa),
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = colores.textoSecundario,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text =
-                    stringResource(
-                        R.string.guia_siguiente,
-                        filaActual?.siguiente?.titulo ?: stringResource(R.string.guia_sin_programa),
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = colores.textoSecundario,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         Box(
             modifier =
                 Modifier
                     .weight(1f)
-                    .height(ALTO_FILA_GUIA)
+                    .height(altoFila)
                     .background(colores.superficie)
                     .horizontalScroll(desplazamiento),
         ) {
-            Box(modifier = Modifier.width(anchoTotal).height(ALTO_FILA_GUIA)) {
+            Box(modifier = Modifier.width(anchoTotal).height(altoFila)) {
                 if (bloques.isEmpty()) {
                     Text(
                         text = stringResource(R.string.guia_sin_informacion),
@@ -407,6 +397,8 @@ private fun FilaCuadricula(
                         programa = programa,
                         bloque = bloque,
                         anchoTotal = anchoTotal,
+                        altoFila = altoFila,
+                        escalaFuente = escalaFuente,
                         esActual = !programa.inicio.isAfter(ahora) && ahora.isBefore(programa.fin),
                         onAbrir = { onAbrirDetalle(programa) },
                     )
@@ -417,7 +409,7 @@ private fun FilaCuadricula(
                             Modifier
                                 .offset(x = anchoTotal * fraccionAhora)
                                 .width(2.dp)
-                                .height(ALTO_FILA_GUIA)
+                                .height(altoFila)
                                 .background(colores.rojo)
                                 .testTag(tagLineaAhoraGuia(fila.canal.canalId)),
                     )
@@ -432,6 +424,8 @@ private fun BloqueProgramaCuadricula(
     programa: ProgramaGuia,
     bloque: BloquePrograma,
     anchoTotal: Dp,
+    altoFila: Dp,
+    escalaFuente: Float,
     esActual: Boolean,
     onAbrir: () -> Unit,
 ) {
@@ -439,34 +433,45 @@ private fun BloqueProgramaCuadricula(
     val ancho =
         (anchoTotal * (bloque.finFraccion - bloque.inicioFraccion))
             .coerceAtLeast(ANCHO_MINIMO_BLOQUE_GUIA)
+    val mostrarTexto = mostrarTextoBloqueGuia(ancho.value, escalaFuente)
+    val hora = horaLocal(programa.inicio)
     Box(
         modifier =
             Modifier
                 .offset(x = anchoTotal * bloque.inicioFraccion)
                 .width(ancho)
-                .height(ALTO_FILA_GUIA)
-                .padding(3.dp)
+                .height(altoFila)
+                .padding(PADDING_BLOQUE_GUIA)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (esActual) colores.azul.copy(alpha = 0.28f) else colores.panel)
+                .then(
+                    if (mostrarTexto) {
+                        Modifier
+                    } else {
+                        Modifier.semantics { contentDescription = "${programa.titulo}, $hora" }
+                    },
+                )
                 .clickable(onClick = onAbrir)
                 .testTag(tagProgramaGuia(programa.id))
-                .padding(6.dp),
+                .padding(PADDING_TEXTO_BLOQUE_GUIA),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = programa.titulo,
-                style = MaterialTheme.typography.bodySmall,
-                color = colores.texto,
-                fontWeight = if (esActual) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = horaLocal(programa.inicio),
-                style = MaterialTheme.typography.labelSmall,
-                color = colores.textoSecundario,
-                maxLines = 1,
-            )
+        if (mostrarTexto) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = programa.titulo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.texto,
+                    fontWeight = if (esActual) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = hora,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colores.textoSecundario,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

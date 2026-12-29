@@ -79,7 +79,7 @@ class BusquedaFiltrosTest {
             composeRule.onAllNodesWithTag(PREFIJO_TAG_CANAL + 1).fetchSemanticsNodes().isEmpty()
         }
 
-        composeRule.onNodeWithTag(TAG_LIMPIAR).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TAG_LIMPIAR).performClick()
         composeRule.waitUntil(TIEMPO_ESPERA) {
             runCatching {
                 composeRule.onNodeWithTag(TAG_RESULTADOS).performScrollToIndex(1)

@@ -246,10 +246,7 @@ private fun PantallaInicio(
         onPestana = onPestana,
     ) {
         if (pestana == PestanaInicio.GUIA) {
-            ContenidoGuia(
-                onAbrirAdministracion = onAbrirGuias,
-                onVolver = { onPestana(PestanaInicio.CANALES) },
-            )
+            ContenidoGuia(onAbrirAdministracion = onAbrirGuias)
         } else {
             CatalogoScreen(
                 estado = estado,
@@ -287,10 +284,7 @@ private fun PantallaInicio(
 }
 
 @Composable
-private fun ContenidoGuia(
-    onAbrirAdministracion: () -> Unit,
-    onVolver: () -> Unit,
-) {
+private fun ContenidoGuia(onAbrirAdministracion: () -> Unit) {
     val guiaViewModel: GuiaViewModel = hiltViewModel()
     val guiaEstado by guiaViewModel.estado.collectAsStateWithLifecycle()
     val programasFlow by guiaViewModel.programas.collectAsStateWithLifecycle()
@@ -340,7 +334,6 @@ private fun ContenidoGuia(
             pendientesAcciones = pendientesAcciones,
             cuadriculaAcciones = cuadriculaAcciones,
             onAbrirAdministracion = onAbrirAdministracion,
-            onVolver = onVolver,
             conInsets = false,
         )
     }

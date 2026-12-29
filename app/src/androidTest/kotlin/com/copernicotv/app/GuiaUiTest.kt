@@ -78,8 +78,6 @@ class GuiaUiTest {
         abrirGuia()
         esperarTag(tagCanalGuia(datos.canalId))
         composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performScrollTo().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Ahora: Actual").onFirst().assertIsDisplayed()
-        composeRule.onAllNodesWithText("Siguiente: Siguiente").onFirst().assertIsDisplayed()
 
         composeRule.onNodeWithTag(tagCanalGuia(datos.canalId)).performClick()
         esperarTag(tagProgramaGuia(datos.programaActualId))

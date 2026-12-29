@@ -21,6 +21,10 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 - **S8 — Proceso.** Engram para contexto/decisiones, CodeGraph antes de leer archivos, Context7 antes de librerías, TDD para lógica, GGA antes de commits, commits convencionales; nunca ejecutar la suite instrumentada; nunca instalar en teléfono; compilar/instalar/abrir solo en emulador `emulator-5554`; tras cada paso esperar captura del usuario.
 - **S9 — Diagnóstico XMLTV ampliado.** Antes del PASO 4, revisar por qué la guía XMLTV del usuario no carga: puerto, HTTP, gzip, tamaño, `tvg-id` y zona horaria; el usuario pone la URL en la app y no se piden ni registran claves.
 - **S10 — Asociaciones por resolver (paso aparte, TDD y GGA).** Mostrar total pendiente, buscador y casillas de selección; botones «Confirmar todas», «Confirmar seleccionadas» y «Revocar seleccionadas», manteniendo Confirmar/Editar/Revocar de a una; separar coincidencias exactas de `tvg-id` de las dudosas y que «Confirmar todas» incluya solo las exactas; mostrar cuántas son antes de confirmar y permitir «Deshacer» después; confirmar en una transacción sin trabar la app con miles de canales y con progreso; cada fila en tarjeta con logo y nombre del canal de la guía para comparar; usable con control remoto; al confirmar, la guía se actualiza sola. Al terminar, instalar solo en el emulador, abrir y esperar captura.
+- **S11 — Correcciones de la Guía (previas al PASO 5).** Texto literal del pedido: «GUÍA: 1. Escala de tiempo más ancha y con desplazamiento horizontal. Si un bloque es muy angosto, sin texto vertical: se ve en la ficha al tocarlo. 2. Columna de canal fija y angosta (logo y nombre), filas más bajas y horas alineadas con los bloques. 3. Cabecera compacta: sin "Volver"; "Administrar guías" como icono; categorías en un selector desplegable. 4. Fechas y horas en español y hora local.»
+- **S12 — Correcciones del Catálogo (previas al PASO 5).** Texto literal del pedido: «CATÁLOGO: 5. Sin huecos: País, Categoría y Favoritos en una fila; orden y ocultos en un menú. 6. Los resultados se ven con el teclado abierto; al buscar oculta "Acceso rápido". 7. Un solo "Ajustes" y un solo "Limpiar" (X). El buscador solo aparece en Canales. 8. Ningún texto cortado.»
+- **S13 — Responsive.** Texto literal del pedido: «RESPONSIVE: 9. Teléfono vertical y horizontal, tableta, TV y letra grande, con tests o previews.»
+- **S14 — Reproductor (PASO 5).** Texto literal del pedido: «Después haz el PASO 5 con esto: 10. Reproductor en vertical y horizontal sin botones deformados, iconos vectoriales (no emoji), barra de progreso fina y sin tapar las barras del sistema.» Complementa S7 (controles translúcidos con iconos grandes, autoocultado, «Reintentar», mínimo 48 dp).
 
 ## Tasks
 
@@ -33,6 +37,10 @@ Plan acordado (cada paso termina instalando solo en `emulator-5554` y esperando 
 - T7 · S7 · pendiente (PASO 5) · Controles del reproductor con iconos grandes y translúcidos, canal anterior/siguiente, autoocultado y «Reintentar».
 - T8 · S5/S7 · hecho (L6) · Corregir cierre al buscar; controles del reproductor visibles, «Reintentar» y programa actual; verificar audio de canales.
 - T9 · S8 · hecho (L8) · Variante `beta` instalable junto a la principal y pausa ordenada de la rama.
+- T10 · S11 · hecho (L11) · Correcciones de la Guía: escala más ancha con scroll horizontal, columna de canal fija y angosta, filas bajas, bloques angostos sin texto vertical (detalle al tocar), cabecera compacta (sin Volver, Administrar como icono, categorías en desplegable), fechas/horas en español y hora local.
+- T11 · S12 · hecho (L11) · Correcciones del Catálogo: fila País/Categoría/Favoritos, orden y ocultos en menú, teclado abierto con resultados visibles, ocultar «Acceso rápido» al buscar, un solo Ajustes y un solo Limpiar (X), buscador solo en Canales, sin texto cortado.
+- T12 · S13 · hecho (L11) · Responsive: teléfono vertical/horizontal, tableta, TV y letra grande, con tests o previews.
+- T13 · S14/S7 · pendiente (PASO 5) · Reproductor en vertical y horizontal con iconos vectoriales, barra de progreso fina y sin tapar las barras del sistema.
 
 ## Log
 
@@ -137,3 +145,24 @@ Revisión de por qué la guía XMLTV del usuario podría no cargar, sin pedir ni
 - Tests JVM: `GuiaCuadriculaTest` (5, verde: confirmados y Canal sin programas vacío, cambio de día/«Ir a ahora», elección de Fuente por menor id, categoría y favorito, activar/desactivar filtros) más `GuiaViewModelTest` (7), `GuiaAsociacionesLoteTest` (10) y `GuiaPendientesUiTest` (5) en verde.
 - Verificación local: `:core:test`, `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin` (compila, no se ejecuta la suite instrumentada), `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde. Emulador `emulator-5554`: APK debug instalado; en la pestaña Guía con la fuente `zonacero` se observan selector de día (Dec 28, 2026), botón «Ir a ahora», chips de filtro, eje horario (5:00 PM–8:00 PM), filas con logo, «Ahora/Siguiente» y bloques de programa; sin excepciones en logcat.
 - Próximo paso: PASO 5 (T7/S7), controles del reproductor translúcidos con iconos grandes; esperar captura del usuario antes de avanzar.
+
+### L11 — Correcciones 1–9 antes del PASO 5 (2026-12-28)
+
+Pedido del usuario (texto literal): «Antes del PASO 5 corrige:
+GUÍA: 1. Escala de tiempo más ancha y con desplazamiento horizontal. Si un bloque es muy angosto, sin texto vertical: se ve en la ficha al tocarlo. 2. Columna de canal fija y angosta (logo y nombre), filas más bajas y horas alineadas con los bloques. 3. Cabecera compacta: sin "Volver"; "Administrar guías" como icono; categorías en un selector desplegable. 4. Fechas y horas en español y hora local.
+CATÁLOGO: 5. Sin huecos: País, Categoría y Favoritos en una fila; orden y ocultos en un menú. 6. Los resultados se ven con el teclado abierto; al buscar oculta "Acceso rápido". 7. Un solo "Ajustes" y un solo "Limpiar" (X). El buscador solo aparece en Canales. 8. Ningún texto cortado.
+RESPONSIVE: 9. Teléfono vertical y horizontal, tableta, TV y letra grande, con tests o previews.
+Después haz el PASO 5 con esto: 10. Reproductor en vertical y horizontal sin botones deformados, iconos vectoriales (no emoji), barra de progreso fina y sin tapar las barras del sistema.
+GGA antes de commit. Para tras las correcciones 1-9, instala en el emulador y espera mi captura. No toques mi teléfono todavía.»
+
+Observación del usuario (texto literal): «La cuadrícula funciona: horas, línea roja y programa actual. Pero en el celular se ve apretada: los programas cortos salen letra por letra, la cabecera ocupa media pantalla y la fecha está en inglés.»
+
+Alcance: implementar T10–T12 (correcciones 1–9), validar localmente, commit/push con GGA, instalar solo en `emulator-5554` y esperar captura del usuario antes de T13 (PASO 5, S7/S14). No tocar el teléfono físico.
+
+Implementación T10–T12:
+- Guía: `FormatosHora.kt` (Locale `es`, zona local) y `GuiaMedidas.kt` (medidas adaptativas; columna de canal fija 104–152 dp con logo y nombre en hasta 3 líneas sin recorte, escala horaria 144–168 dp con scroll horizontal, filas 68–92 dp, umbral de texto por ancho de bloque). `GuiaCuadriculaUi.kt`: cabecera de horas alineada con los bloques, bloques angostos sin texto con descripción para accesibilidad y detalle al tocar; categoría en selector desplegable y Favoritos; `GuiaScreen.kt`: cabecera sin «Volver», «Administrar guías» como icono vectorial, selector de fuentes con scroll horizontal y ficha con fechas/horas en español y hora local. Iconos vectoriales `ic_cerrar`, `ic_mas_acciones`, `ic_admin_guias`.
+- Catálogo: `CatalogoFiltros.kt` con País, Categoría y Favoritos en una fila (chips de 48 dp y textos que envuelven) y menú «Orden: …» (`TAG_MENU_ORDEN`) con modo, «Mostrar ocultos» y dirección; `PestanaInicio.kt`: buscador solo en Canales con único «Limpiar» (X) y navegación sin recortes; `InicioCanales.kt`: «Acceso rápido» oculto mientras hay texto de búsqueda, tarjetas sin `maxLines`, botón de acciones como icono vectorial y sin «Limpiar» duplicado.
+- Responsive: `PreviewsResponsive.kt` con previews de Guía, filtros, tarjeta e inicio en teléfono vertical/horizontal, tableta, TV y letra grande (2x); tests JVM `FormatosHoraTest` y `GuiaMedidasTest`; tests instrumentados actualizados para el menú de orden (`CatalogoUiTest`, `E3T8ProcesoSoporte`) y el limpiar dentro del buscador (`BusquedaFiltrosTest`).
+- Verificación local: `:core:test`, `:app:testDebugUnitTest --tests "com.copernicotv.app.ui.*"`, `:app:compileDebugKotlin`, `:app:compileDebugAndroidTestKotlin`, `:app:ktlintCheck`, `:app:detekt` y `:app:assembleDebug` en verde.
+- Emulador `emulator-5554`: APK debug instalado. Comprobado en Catálogo: filtros en una fila, menú de orden con modos/ocultos/dirección, buscador solo en Canales (no en Favoritos), «Acceso rápido» oculto al escribir, resultados visibles con el teclado abierto, X único en el buscador, «Ajustes» solo en la navegación y nombres de canal en varias líneas sin recorte. En Guía: sin «Volver», «Administrar guías» como icono, fecha «28 dic 2026», horas locales, categoría desplegable, columna de canal con nombres completos y bloques angostos sin texto (descritos para accesibilidad), línea roja y programa actual.
+- Próximo paso: esperar captura del usuario antes de T13 (PASO 5: reproductor).

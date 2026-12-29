@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -57,61 +61,57 @@ internal fun FiltrosYOrden(
     val etiquetaCategoria =
         grupoSeleccionado?.let { stringResource(R.string.catalogo_categoria_opcion, it) }
             ?: stringResource(R.string.catalogo_categoria_todas)
-    Column(
+    // S12: los tres filtros comparten una fila en todos los anchos y los
+    // textos pueden ocupar varias líneas sin recortarse. S17: el orden vive
+    // como icono junto a los filtros, no en una fila aparte.
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        // S12: los tres filtros comparten una fila en todos los anchos y los
-        // textos pueden ocupar varias líneas sin recortarse.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
+        Box(modifier = Modifier.weight(1f)) {
+            SelectorFiltroDesplegable(
+                etiqueta = etiquetaPais,
+                etiquetaTodos = stringResource(R.string.catalogo_todos_los_paises),
+                seleccionado = criterios.pais != null,
+                opciones = paises.map { pais -> pais to pais },
+                tag = TAG_FILTRO_PAIS,
+                prefijoTagOpcion = PREFIJO_TAG_PAIS,
+                onTodos = { onPais(null) },
+                onOpcion = onPais,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Box(modifier = Modifier.weight(1f)) {
+            SelectorFiltroDesplegable(
+                etiqueta = etiquetaCategoria,
+                etiquetaTodos = stringResource(R.string.catalogo_todas_las_categorias),
+                seleccionado = criterios.grupoId != null,
+                opciones = grupos.map { grupo -> grupo.id.toString() to grupo.nombre },
+                tag = TAG_FILTRO_CATEGORIA,
+                prefijoTagOpcion = PREFIJO_TAG_GRUPO,
+                onTodos = { onGrupo(null) },
+                onOpcion = { id -> onGrupo(id.toLongOrNull()) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (mostrarFavoritos) {
             Box(modifier = Modifier.weight(1f)) {
-                SelectorFiltroDesplegable(
-                    etiqueta = etiquetaPais,
-                    etiquetaTodos = stringResource(R.string.catalogo_todos_los_paises),
-                    seleccionado = criterios.pais != null,
-                    opciones = paises.map { pais -> pais to pais },
-                    tag = TAG_FILTRO_PAIS,
-                    prefijoTagOpcion = PREFIJO_TAG_PAIS,
-                    onTodos = { onPais(null) },
-                    onOpcion = onPais,
-                    modifier = Modifier.fillMaxWidth(),
+                FilterChip(
+                    selected = criterios.soloFavoritos,
+                    onClick = onFavoritos,
+                    label = {
+                        Text(
+                            text = stringResource(R.string.catalogo_favoritos),
+                            textAlign = TextAlign.Center,
+                        )
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag(TAG_FILTRO_FAVORITOS),
                 )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                SelectorFiltroDesplegable(
-                    etiqueta = etiquetaCategoria,
-                    etiquetaTodos = stringResource(R.string.catalogo_todas_las_categorias),
-                    seleccionado = criterios.grupoId != null,
-                    opciones = grupos.map { grupo -> grupo.id.toString() to grupo.nombre },
-                    tag = TAG_FILTRO_CATEGORIA,
-                    prefijoTagOpcion = PREFIJO_TAG_GRUPO,
-                    onTodos = { onGrupo(null) },
-                    onOpcion = { id -> onGrupo(id.toLongOrNull()) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (mostrarFavoritos) {
-                Box(modifier = Modifier.weight(1f)) {
-                    FilterChip(
-                        selected = criterios.soloFavoritos,
-                        onClick = onFavoritos,
-                        label = {
-                            Text(
-                                text = stringResource(R.string.catalogo_favoritos),
-                                textAlign = TextAlign.Center,
-                            )
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag(TAG_FILTRO_FAVORITOS),
-                    )
-                }
             }
         }
         MenuOrden(
@@ -173,7 +173,10 @@ internal fun SelectorFiltroDesplegable(
     }
 }
 
-/** Menú único con modo de orden, dirección y mostrar ocultos (S12). */
+/**
+ * Menú único con modo de orden, dirección y mostrar ocultos (S12), abierto
+ * desde el icono de «Orden» junto a los filtros (S17).
+ */
 @Composable
 private fun MenuOrden(
     modo: ModoOrden,
@@ -192,19 +195,19 @@ private fun MenuOrden(
                 R.string.catalogo_descendente
             },
         )
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(
+    Box {
+        IconButton(
             onClick = { expandido = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(TAG_MENU_ORDEN),
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .testTag(TAG_MENU_ORDEN),
         ) {
-            Text(
-                text =
-                    stringResource(
-                        R.string.catalogo_orden_resumen,
-                        stringResource(textoModo(modo)),
-                        etiquetaDireccion,
-                    ),
-                textAlign = TextAlign.Center,
+            Icon(
+                painter = painterResource(R.drawable.ic_orden),
+                contentDescription = stringResource(R.string.catalogo_orden),
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         DropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {

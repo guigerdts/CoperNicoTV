@@ -158,6 +158,22 @@ class BusquedaCatalogoRepositorio(
         return programas
     }
 
+    /**
+     * Programa siguiente a [ahora] de varios Canales, indexado por Canal
+     * (S7). Misma regla de deduplicación que [programasActuales].
+     */
+    internal suspend fun programasSiguientes(
+        canalIds: List<Long>,
+        ahora: Instant = Instant.now(),
+    ): Map<Long, ProgramaActual> {
+        if (canalIds.isEmpty()) return emptyMap()
+        val programas = LinkedHashMap<Long, ProgramaActual>()
+        db.asociacionDao().programasSiguientes(canalIds, ahora).forEach { fila ->
+            programas.putIfAbsent(fila.canalId, ProgramaActual(fila.titulo, fila.inicio, fila.fin))
+        }
+        return programas
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun buscar(criterios: CriteriosBusqueda): Flow<PagingData<CanalBusqueda>> {
         val pais = criterios.pais?.trim()?.takeIf { it.isNotEmpty() }

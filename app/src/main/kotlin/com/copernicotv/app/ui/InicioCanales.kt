@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -367,16 +370,29 @@ private fun CuadriculaTarjetas(
                     } else {
                         fila.canal
                     }
-                TarjetaCanal(
-                    canal = actual,
-                    indice = fila.indice,
-                    esTv = esTv,
-                    logoSolicitado = logoSolicitado,
-                    ahoraMs = ahoraMs,
-                    focoSolicitado = canalEnFoco == actual.id,
-                    onReproducir = { onReproducir(actual) },
-                    onAcciones = { onAcciones(actual) },
-                )
+                // S16: películas y series se muestran como póster; los canales
+                // en vivo conservan la tarjeta compacta.
+                if (esGrupoPoster(actual.grupoNombre)) {
+                    TarjetaCanalPoster(
+                        canal = actual,
+                        indice = fila.indice,
+                        logoSolicitado = logoSolicitado,
+                        focoSolicitado = canalEnFoco == actual.id,
+                        onReproducir = { onReproducir(actual) },
+                        onAcciones = { onAcciones(actual) },
+                    )
+                } else {
+                    TarjetaCanal(
+                        canal = actual,
+                        indice = fila.indice,
+                        esTv = esTv,
+                        logoSolicitado = logoSolicitado,
+                        ahoraMs = ahoraMs,
+                        focoSolicitado = canalEnFoco == actual.id,
+                        onReproducir = { onReproducir(actual) },
+                        onAcciones = { onAcciones(actual) },
+                    )
+                }
             }
         }
         if (resultados.loadState.append is LoadState.Loading) {
@@ -527,7 +543,12 @@ internal fun TarjetaCanal(
                             true
                         }
                     },
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement =
+                if (canal.programaActual == null) {
+                    Arrangement.Center
+                } else {
+                    Arrangement.spacedBy(6.dp)
+                },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -544,13 +565,15 @@ internal fun TarjetaCanal(
                         color = colores.texto,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Text(
-                        text =
-                            canal.programaActual?.titulo
-                                ?: stringResource(R.string.inicio_sin_informacion),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.textoSecundario,
-                    )
+                    // S16: sin guía no se inventa «Sin información»; el hueco
+                    // simplemente no muestra subtítulo.
+                    canal.programaActual?.let { programa ->
+                        Text(
+                            text = programa.titulo,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colores.textoSecundario,
+                        )
+                    }
                 }
             }
             canal.programaActual?.let { programa ->
@@ -581,6 +604,166 @@ internal fun TarjetaCanal(
                 painter = painterResource(R.drawable.ic_mas_acciones),
                 contentDescription = descripcionAcciones,
                 tint = colores.textoSecundario,
+            )
+        }
+    }
+}
+
+/**
+ * Tarjeta tipo póster de películas y series (S16): imagen grande con forma
+ * 2:3 y el título debajo. Comparte foco, etiquetas y acciones con la tarjeta
+ * compacta para no abrir una segunda ruta de interacción.
+ */
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
+@Composable
+internal fun TarjetaCanalPoster(
+    canal: CanalBusqueda,
+    indice: Int,
+    logoSolicitado: suspend (Long) -> ByteArray?,
+    focoSolicitado: Boolean,
+    onReproducir: () -> Unit,
+    onAcciones: () -> Unit,
+) {
+    val colores = CoperNicoTema.colores
+    val forma = RoundedCornerShape(14.dp)
+    var enfocado by remember { mutableStateOf(false) }
+    val foco = remember { FocusRequester() }
+    var restaurado by remember(canal.id) { mutableStateOf(false) }
+    LaunchedEffect(canal.id, focoSolicitado) {
+        if (focoSolicitado && !restaurado) {
+            restaurado = true
+            runCatching { foco.requestFocus() }
+        }
+    }
+    val nombre = canal.nombre ?: stringResource(R.string.catalogo_sin_nombre)
+    val logo by produceState<ByteArray?>(initialValue = null, canal.id) {
+        value = logoSolicitado(canal.id)
+    }
+    val descripcionAcciones = stringResource(R.string.inicio_acciones_canal, nombre)
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = if (enfocado) ESCALA_FOCO else 1f
+                    scaleY = if (enfocado) ESCALA_FOCO else 1f
+                    shape = forma
+                    clip = true
+                    shadowElevation = if (enfocado) 12.dp.toPx() else 0f
+                }
+                .background(colores.superficie)
+                .border(
+                    width = if (enfocado) 2.dp else 1.dp,
+                    color = if (enfocado) colores.azul else colores.borde,
+                    shape = forma,
+                ),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .focusRequester(foco)
+                    .onFocusChanged { enfocado = it.isFocused }
+                    .onKeyEvent { evento ->
+                        when {
+                            evento.type != KeyEventType.KeyUp -> false
+                            evento.key == Key.Menu -> {
+                                onAcciones()
+                                true
+                            }
+                            evento.key == Key.DirectionCenter || evento.key == Key.Enter -> {
+                                onReproducir()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                    .focusable()
+                    .pointerInput(canal.id) {
+                        detectTapGestures(
+                            onTap = { onReproducir() },
+                            onLongPress = { onAcciones() },
+                        )
+                    }
+                    .testTag(PREFIJO_TAG_CANAL + indice)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription =
+                            if (canal.esFavorito) {
+                                "$nombre, favorito"
+                            } else {
+                                nombre
+                            }
+                        onClick(label = null) {
+                            onReproducir()
+                            true
+                        }
+                    },
+        ) {
+            LogoCanalPoster(nombre = nombre, logo = logo)
+            Text(
+                text = nombre,
+                style = MaterialTheme.typography.titleSmall,
+                color = colores.texto,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
+        IconButton(
+            onClick = onAcciones,
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(4.dp)
+                    .heightIn(min = 48.dp)
+                    .widthIn(min = 48.dp)
+                    .background(colores.superficie.copy(alpha = 0.75f), CircleShape)
+                    .testTag(PREFIJO_TAG_MAS_ACCIONES + indice),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_mas_acciones),
+                contentDescription = descripcionAcciones,
+                tint = colores.textoSecundario,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LogoCanalPoster(
+    nombre: String,
+    logo: ByteArray?,
+) {
+    val colores = CoperNicoTema.colores
+    val bitmap = remember(logo) { logo?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) } }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .background(
+                    Brush.linearGradient(
+                        listOf(colores.azul.copy(alpha = 0.65f), colores.superficieVariante),
+                    ),
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = inicialesCanal(nombre),
+                style = MaterialTheme.typography.headlineMedium,
+                color = colores.texto,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
     }

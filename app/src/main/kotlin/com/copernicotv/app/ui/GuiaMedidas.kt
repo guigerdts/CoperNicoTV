@@ -16,8 +16,8 @@ internal const val ANCHO_HORA_GUIA_BASE_DP = 144f
 internal const val ANCHO_HORA_GUIA_ANCHA_DP = 168f
 internal const val ALTO_FILA_GUIA_BASE_DP = 68f
 internal const val ALTO_FILA_GUIA_MAX_DP = 92f
-internal const val ANCHO_TEXTO_BLOQUE_GUIA_BASE_DP = 72f
-internal const val ANCHO_TEXTO_BLOQUE_GUIA_MAX_DP = 108f
+internal const val ANCHO_TEXTO_BLOQUE_GUIA_BASE_DP = 44f
+internal const val ANCHO_TEXTO_BLOQUE_GUIA_MAX_DP = 66f
 internal const val ESCALA_FUENTE_GUIA_MAX = 1.5f
 
 internal fun anchoCanalGuia(

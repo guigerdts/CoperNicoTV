@@ -1,5 +1,6 @@
 package com.copernicotv.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,10 +10,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -606,11 +611,25 @@ internal fun AccesoRapido(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         recientes.forEachIndexed { indice, reciente ->
-            TextButton(
-                onClick = { onCanal(reciente) },
-                modifier = Modifier.testTag(PREFIJO_TAG_RECIENTE + indice),
+            // S17: tarjetas pequeñas con el texto completo en varias líneas,
+            // sin recortar el nombre del Canal.
+            val forma = RoundedCornerShape(10.dp)
+            Surface(
+                shape = forma,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                modifier =
+                    Modifier
+                        .widthIn(max = 132.dp)
+                        .heightIn(min = 48.dp)
+                        .clickable { onCanal(reciente) }
+                        .testTag(PREFIJO_TAG_RECIENTE + indice),
             ) {
-                Text(reciente.nombre ?: stringResource(R.string.catalogo_sin_nombre))
+                Text(
+                    text = reciente.nombre ?: stringResource(R.string.catalogo_sin_nombre),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
             }
         }
     }

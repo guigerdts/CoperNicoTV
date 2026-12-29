@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -60,7 +62,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -171,6 +172,9 @@ const val TAG_REPRODUCTOR_INTENTOS = "reproductor-intentos"
 /** Etiqueta del botón que abre el diagnóstico técnico (E6-T5). */
 const val TAG_REPRODUCTOR_DIAGNOSTICO = "reproductor-diagnostico"
 
+/** Etiqueta del botón que alterna el Favorito del Canal (S7). */
+const val TAG_REPRODUCTOR_FAVORITO = "reproductor-favorito"
+
 /** Etiqueta del panel de diagnóstico abierto. */
 const val TAG_REPRODUCTOR_PANEL_DIAGNOSTICO = "reproductor-panel-diagnostico"
 
@@ -236,6 +240,7 @@ fun ReproductorScreen(
     val volumen by viewModel.volumen.collectAsStateWithLifecycle()
     val zapeo by viewModel.zapeo.collectAsStateWithLifecycle()
     val solicitudSuperficie by viewModel.solicitudSuperficie.collectAsStateWithLifecycle()
+    val favorito by viewModel.esFavorito.collectAsStateWithLifecycle()
     val salir = {
         viewModel.cerrar()
         onVolver()
@@ -255,6 +260,7 @@ fun ReproductorScreen(
             alDesplazar = viewModel::desplazar,
             alBuscarA = viewModel::buscarA,
             alSalir = salir,
+            alAlternarFavorito = viewModel::alternarFavorito,
         )
     LaunchedEffect(canalId) { viewModel.cargar(canalId) }
     BackHandler(onBack = salir)
@@ -289,6 +295,7 @@ fun ReproductorScreen(
                         pistas = estadoPistas,
                         diagnostico = diagnostico,
                         primarios = primarios,
+                        favorito = favorito,
                         motor = viewModel.motor,
                         solicitudSuperficie = solicitudSuperficie,
                         modos =
@@ -315,6 +322,7 @@ fun ReproductorScreen(
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun SuperficieReproductor(
     datos: ReproductorUiState.Listo,
@@ -322,6 +330,7 @@ private fun SuperficieReproductor(
     pistas: EstadoPistas,
     diagnostico: DiagnosticoReproductor,
     primarios: PrimariosZapeo,
+    favorito: Boolean,
     navegar: NavegacionReproductor,
     motor: ExoPlayer?,
     solicitudSuperficie: Int,
@@ -443,6 +452,7 @@ private fun SuperficieReproductor(
                 arrastreMs = arrastreMs,
                 pistas = pistas,
                 primarios = primarios,
+                favorito = favorito,
                 panelPistas = panelPistas,
                 enfoques = enfoques,
                 acciones = acciones,
@@ -512,6 +522,10 @@ private fun accionesReproductor(
         revelar()
         navegar.alSalir()
     },
+    alAlternarFavorito = {
+        revelar()
+        navegar.alAlternarFavorito()
+    },
     alAbrirDiagnostico = {
         revelar()
         alAbrirDiagnostico()
@@ -541,6 +555,7 @@ private data class NavegacionReproductor(
     val alDesplazar: (Long) -> Unit,
     val alBuscarA: (Long) -> Unit,
     val alSalir: () -> Unit,
+    val alAlternarFavorito: () -> Unit,
 )
 
 /** Acciones que la barra de controles delega en la pantalla. */
@@ -556,6 +571,7 @@ private data class AccionesReproductor(
     val alSubirVolumen: () -> Unit,
     val alBajarVolumen: () -> Unit,
     val alSalir: () -> Unit,
+    val alAlternarFavorito: () -> Unit,
     val alAbrirDiagnostico: () -> Unit,
 )
 
@@ -587,6 +603,7 @@ private fun EfectoVisibilidadSecundarios(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun BoxScope.Controles(
     datos: ReproductorUiState.Listo,
@@ -596,6 +613,7 @@ private fun BoxScope.Controles(
     arrastreMs: Long?,
     pistas: EstadoPistas,
     primarios: PrimariosZapeo,
+    favorito: Boolean,
     panelPistas: EstadoPanelPistas,
     enfoques: EnfoquesControles,
     acciones: AccionesReproductor,
@@ -610,7 +628,9 @@ private fun BoxScope.Controles(
         BarraSuperior(
             datos = datos,
             fase = fase,
+            favorito = favorito,
             alSalir = acciones.alSalir,
+            alAlternarFavorito = acciones.alAlternarFavorito,
             alAbrirDiagnostico = acciones.alAbrirDiagnostico,
             enfoqueDiagnostico = enfoques.diagnostico,
         )
@@ -633,7 +653,9 @@ private fun BoxScope.Controles(
 private fun BoxScope.BarraSuperior(
     datos: ReproductorUiState.Listo,
     fase: EstadoReproductor,
+    favorito: Boolean,
     alSalir: () -> Unit,
+    alAlternarFavorito: () -> Unit,
     alAbrirDiagnostico: () -> Unit,
     enfoqueDiagnostico: FocusRequester,
 ) {
@@ -656,42 +678,34 @@ private fun BoxScope.BarraSuperior(
                 etiqueta = stringResource(R.string.reproductor_volver),
                 tag = TAG_REPRODUCTOR_VOLVER,
                 onClick = alSalir,
-            ) { Text(stringResource(R.string.reproductor_volver)) }
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) { IconoControl(R.drawable.ic_reproductor_atras) }
+            LogoBarraSuperior(datos.logo)
+            DatosBarraSuperior(
+                datos = datos,
+                fase = fase,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            BotonControl(
+                etiqueta =
+                    stringResource(
+                        if (favorito) {
+                            R.string.reproductor_quitar_favorito
+                        } else {
+                            R.string.reproductor_favorito
+                        },
+                    ),
+                tag = TAG_REPRODUCTOR_FAVORITO,
+                onClick = alAlternarFavorito,
             ) {
-                Text(
-                    text = datos.nombre ?: stringResource(R.string.catalogo_sin_nombre),
-                    color = ColoresVideo.texto,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                IconoControl(
+                    recurso =
+                        if (favorito) {
+                            R.drawable.ic_reproductor_favorito_lleno
+                        } else {
+                            R.drawable.ic_reproductor_favorito
+                        },
+                    tint = if (favorito) ColoresVideo.rojo else ColoresVideo.texto,
                 )
-                Text(
-                    text = etiquetaFase(fase),
-                    color = ColoresVideo.textoSecundario,
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.testTag(TAG_REPRODUCTOR_FASE),
-                )
-                datos.programaActual?.let { programa ->
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.reproductor_programa_actual,
-                                programa.titulo,
-                                horaTexto(programa.inicio),
-                                horaTexto(programa.fin),
-                            ),
-                        color = ColoresVideo.texto.copy(alpha = 0.9f),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
             BotonControl(
                 etiqueta = stringResource(R.string.reproductor_diagnostico),
@@ -699,7 +713,7 @@ private fun BoxScope.BarraSuperior(
                 onClick = alAbrirDiagnostico,
                 modifier = Modifier.focusRequester(enfoqueDiagnostico),
             ) {
-                Text(stringResource(R.string.reproductor_diagnostico))
+                IconoControl(R.drawable.ic_reproductor_diagnostico)
             }
         }
     }
@@ -754,6 +768,7 @@ private fun BoxScope.BarraInferior(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilaProgreso(
     duracion: Long,
@@ -761,6 +776,7 @@ private fun FilaProgreso(
     puedeBuscar: Boolean,
     acciones: AccionesReproductor,
 ) {
+    val fraccion = fraccionProgreso(posicion, duracion)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = formatearTiempo(posicion),
@@ -768,6 +784,8 @@ private fun FilaProgreso(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag(TAG_REPRODUCTOR_TRANSCURRIDO),
         )
+        // El `Slider` conserva gesto, foco y semántica de búsqueda; solo se
+        // reemplazan pista y pulgar por una barra fina (S14).
         Slider(
             value = posicion.toFloat(),
             onValueChange = { acciones.alArrastrar(it.toLong()) },
@@ -779,6 +797,8 @@ private fun FilaProgreso(
                     .weight(1f)
                     .padding(horizontal = 8.dp)
                     .testTag(TAG_REPRODUCTOR_PROGRESO),
+            thumb = {},
+            track = { BarraProgresoFina(fraccion) },
         )
         Text(
             text = formatearTiempo(if (duracion > 0L) duracion else -1L),
@@ -808,35 +828,38 @@ private fun FilaBotones(
     ) {
         // E6-T6: el zapeo es un control primario como play/pausa; permanece
         // siempre visible y se deshabilita en los límites de navegación sin
-        // envolver la navegación. El glifo compacto deja sitio en la fila
-        // móvil a los botones secundarios de S17b (CI: sin él desbordaban a
-        // ancho cero); la etiqueta completa queda en la descripción de
-        // contenido para accesibilidad.
+        // envolver la navegación. Los iconos vectoriales dejan sitio en la
+        // fila móvil a los botones secundarios de S17b (S14); la etiqueta
+        // completa vive en la descripción de contenido para accesibilidad.
         BotonControl(
             etiqueta = stringResource(R.string.reproductor_anterior),
             tag = TAG_REPRODUCTOR_ANTERIOR,
             onClick = acciones.alZapearAnterior,
             habilitado = zapeo.tieneAnterior,
-            paddingHorizontal = 10.dp,
-        ) { Text("«", style = MaterialTheme.typography.titleMedium) }
+            paddingHorizontal = 8.dp,
+        ) { IconoControl(R.drawable.ic_reproductor_anterior) }
         BotonControl(
-            etiqueta = stringResource(R.string.reproductor_pausar),
+            etiqueta =
+                stringResource(
+                    if (fase == EstadoReproductor.REPRODUCIENDO) {
+                        R.string.reproductor_pausar
+                    } else {
+                        R.string.reproductor_play
+                    },
+                ),
             tag = TAG_REPRODUCTOR_ALTERNAR,
             onClick = acciones.alAlternar,
             destacado = true,
             modifier = Modifier.focusRequester(enfoqueAlternar),
-            paddingHorizontal = 14.dp,
+            paddingHorizontal = 10.dp,
         ) {
-            // Glifo compacto por la misma razón que « y »: la palabra
-            // completa vive en la descripción de contenido.
-            Text(
-                text =
+            IconoControl(
+                recurso =
                     if (fase == EstadoReproductor.REPRODUCIENDO) {
-                        "⏸"
+                        R.drawable.ic_reproductor_pausa
                     } else {
-                        "▶"
+                        R.drawable.ic_reproductor_play
                     },
-                style = MaterialTheme.typography.titleLarge,
             )
         }
         BotonControl(
@@ -844,8 +867,8 @@ private fun FilaBotones(
             tag = TAG_REPRODUCTOR_SIGUIENTE,
             onClick = acciones.alZapearSiguiente,
             habilitado = zapeo.tieneSiguiente,
-            paddingHorizontal = 10.dp,
-        ) { Text("»", style = MaterialTheme.typography.titleMedium) }
+            paddingHorizontal = 8.dp,
+        ) { IconoControl(R.drawable.ic_reproductor_siguiente) }
         // S17b: retroceso, avance y aspecto son controles secundarios fijos;
         // play/pausa es el control primario y permanece siempre.
         if (secundariosVisibles) {
@@ -854,15 +877,15 @@ private fun FilaBotones(
                 tag = TAG_REPRODUCTOR_RETROCEDER,
                 onClick = { acciones.alDesplazar(-SALTO_BUSQUEDA_MS) },
                 habilitado = puedeBuscar,
-                paddingHorizontal = 8.dp,
-            ) { Text("−10 s") }
+                paddingHorizontal = 6.dp,
+            ) { IconoControl(R.drawable.ic_reproductor_retroceder) }
             BotonControl(
                 etiqueta = stringResource(R.string.reproductor_avanzar),
                 tag = TAG_REPRODUCTOR_AVANZAR,
                 onClick = { acciones.alDesplazar(SALTO_BUSQUEDA_MS) },
                 habilitado = puedeBuscar,
-                paddingHorizontal = 8.dp,
-            ) { Text("+10 s") }
+                paddingHorizontal = 6.dp,
+            ) { IconoControl(R.drawable.ic_reproductor_avanzar) }
         }
         Spacer(modifier = Modifier.weight(1f))
         if (secundariosVisibles) {
@@ -885,17 +908,7 @@ private fun FilaBotones(
             tag = TAG_REPRODUCTOR_SECUNDARIOS,
             onClick = acciones.alAlternarSecundarios,
             paddingHorizontal = 8.dp,
-        ) {
-            Text(
-                stringResource(
-                    if (secundariosVisibles) {
-                        R.string.reproductor_secundarios_ocultar
-                    } else {
-                        R.string.reproductor_secundarios_mostrar
-                    },
-                ),
-            )
-        }
+        ) { IconoControl(R.drawable.ic_reproductor_secundarios) }
     }
 }
 
@@ -914,7 +927,8 @@ private fun FilaVolumen(
             etiqueta = stringResource(R.string.reproductor_volumen_bajar),
             tag = TAG_REPRODUCTOR_VOLUMEN_BAJAR,
             onClick = acciones.alBajarVolumen,
-        ) { Text("−", style = MaterialTheme.typography.titleMedium) }
+            paddingHorizontal = 8.dp,
+        ) { IconoControl(R.drawable.ic_reproductor_volumen_bajar) }
         Text(
             text = stringResource(R.string.reproductor_volumen_valor, (volumen * 100).roundToInt()),
             color = ColoresVideo.texto,
@@ -928,7 +942,8 @@ private fun FilaVolumen(
             etiqueta = stringResource(R.string.reproductor_volumen_subir),
             tag = TAG_REPRODUCTOR_VOLUMEN_SUBIR,
             onClick = acciones.alSubirVolumen,
-        ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+            paddingHorizontal = 8.dp,
+        ) { IconoControl(R.drawable.ic_reproductor_volumen_subir) }
     }
 }
 
@@ -1181,7 +1196,7 @@ private val FORMATO_HORA_REPRODUCTOR: DateTimeFormatter = DateTimeFormatter.ofPa
 internal fun horaTexto(instante: Instant): String = FORMATO_HORA_REPRODUCTOR.format(instante.atZone(ZoneId.systemDefault()))
 
 @Composable
-private fun etiquetaFase(fase: EstadoReproductor): String =
+internal fun etiquetaFase(fase: EstadoReproductor): String =
     when (fase) {
         EstadoReproductor.CARGANDO -> stringResource(R.string.reproductor_fase_cargando)
         EstadoReproductor.BUFFERING -> stringResource(R.string.reproductor_fase_buffering)
@@ -1301,7 +1316,12 @@ private fun ErrorReproduccion(
         }
         diagnosticoPrevio = diagnosticoAbierto
     }
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
         Row(
             modifier =
                 Modifier
@@ -1314,6 +1334,8 @@ private fun ErrorReproduccion(
                 onClick = onVolver,
                 modifier = Modifier.testTag(TAG_REPRODUCTOR_VOLVER),
             ) {
+                IconoControl(R.drawable.ic_reproductor_atras)
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(stringResource(R.string.reproductor_volver))
             }
             TextButton(
@@ -1323,6 +1345,8 @@ private fun ErrorReproduccion(
                         .focusRequester(enfoqueDiagnostico)
                         .testTag(TAG_REPRODUCTOR_DIAGNOSTICO),
             ) {
+                IconoControl(R.drawable.ic_reproductor_diagnostico)
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(stringResource(R.string.reproductor_diagnostico))
             }
         }
@@ -1353,6 +1377,8 @@ private fun ErrorReproduccion(
                 onClick = onReintentar,
                 modifier = Modifier.testTag(TAG_REPRODUCTOR_REINTENTAR),
             ) {
+                IconoControl(R.drawable.ic_reproductor_reintentar)
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(stringResource(R.string.reproductor_reintentar))
             }
         }

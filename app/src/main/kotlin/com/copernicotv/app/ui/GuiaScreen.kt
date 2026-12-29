@@ -252,8 +252,11 @@ fun GuiaScreen(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            CabeceraGuia(onAbrirAdministracion = onAbrirAdministracion)
-            SelectorFuentes(estado = estado, onSeleccionarFuente = onSeleccionarFuente)
+            CabeceraGuia(
+                estado = estado,
+                onSeleccionarFuente = onSeleccionarFuente,
+                onAbrirAdministracion = onAbrirAdministracion,
+            )
             MensajesGuia(estado = estado, onReintentar = onReintentar)
             val seleccionado = estado.canalSeleccionado
             if (seleccionado == null) {
@@ -303,8 +306,17 @@ fun GuiaScreen(
     }
 }
 
+/**
+ * Cabecera compacta (S15): título, lista de fuentes de guía y «Administrar
+ * guías» comparten una fila; el estado de la fuente va en una sola línea fina
+ * debajo, sin ocupar filas propias.
+ */
 @Composable
-private fun CabeceraGuia(onAbrirAdministracion: () -> Unit) {
+private fun CabeceraGuia(
+    estado: GuiaUiState,
+    onSeleccionarFuente: (Long) -> Unit,
+    onAbrirAdministracion: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -312,10 +324,23 @@ private fun CabeceraGuia(onAbrirAdministracion: () -> Unit) {
     ) {
         Text(
             text = stringResource(R.string.guia_titulo),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             color = CoperNicoTema.colores.texto,
-            modifier = Modifier.weight(1f),
+            maxLines = 1,
         )
+        Row(
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            estado.fuentes.forEach { fuente ->
+                FilterChip(
+                    selected = fuente.id == estado.fuenteSeleccionadaId,
+                    onClick = { onSeleccionarFuente(fuente.id) },
+                    label = { Text(fuente.nombre) },
+                )
+            }
+        }
         IconButton(
             onClick = onAbrirAdministracion,
             modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_ADMINISTRAR_GUIAS),
@@ -327,44 +352,37 @@ private fun CabeceraGuia(onAbrirAdministracion: () -> Unit) {
             )
         }
     }
-}
-
-@Composable
-private fun SelectorFuentes(
-    estado: GuiaUiState,
-    onSeleccionarFuente: (Long) -> Unit,
-) {
-    if (estado.fuentes.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        estado.fuentes.forEach { fuente ->
-            FilterChip(
-                selected = fuente.id == estado.fuenteSeleccionadaId,
-                onClick = { onSeleccionarFuente(fuente.id) },
-                label = { Text(fuente.nombre) },
-            )
-        }
-    }
     // Estado de la fuente seleccionada: última actualización y último error, sin
     // mezclarlo con el estado de carga de la pantalla.
     estado.fuentes.firstOrNull { it.id == estado.fuenteSeleccionadaId }?.let { fuente ->
-        Text(
-            text =
-                stringResource(
-                    R.string.guia_fuente_estado,
-                    fuente.estado,
-                    fuente.ultimaActualizacionEn?.let(::fechaHoraLocal) ?: stringResource(R.string.guia_nunca),
-                ),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.testTag(TAG_ESTADO_FUENTE_GUIA),
-        )
-        fuente.ultimoErrorCodigo?.let { codigo ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                text = stringResource(R.string.guia_fuente_error, MensajesErrorGuia.mensaje(codigo)),
+                text =
+                    stringResource(
+                        R.string.guia_fuente_estado,
+                        fuente.estado,
+                        fuente.ultimaActualizacionEn?.let(::fechaHoraLocal) ?: stringResource(R.string.guia_nunca),
+                    ),
                 style = MaterialTheme.typography.bodySmall,
+                color = CoperNicoTema.colores.textoSecundario,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).testTag(TAG_ESTADO_FUENTE_GUIA),
             )
+            fuente.ultimoErrorCodigo?.let { codigo ->
+                Text(
+                    text = stringResource(R.string.guia_fuente_error, MensajesErrorGuia.mensaje(codigo)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CoperNicoTema.colores.rojo,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
         }
     }
 }

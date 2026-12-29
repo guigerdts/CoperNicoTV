@@ -423,4 +423,14 @@
     <string name="guia_fuente_estado">Fuente: %1$s · última actualización: %2$s</string>
     <string name="guia_fuente_error">Error de la fuente: %1$s</string>
     <string name="guia_nunca">nunca</string>
+
+    <!-- Correcciones 1–8: Guía, Catálogo/Inicio y Reproductor. -->
+    <string name="catalogo_orden">Orden</string>
+    <string name="guia_abrir_desplegable">Desplegar opciones</string>
+    <string name="reproductor_favorito">Favorito</string>
+    <string name="reproductor_quitar_favorito">Quitar de favoritos</string>
+    <string name="reproductor_lista">Lista de canales</string>
+    <string name="reproductor_programa_siguiente">Siguiente: %1$s · %2$s–%3$s</string>
+    <string name="reproductor_cerrar">Cerrar</string>
+    <string name="reproductor_programa_sin_informacion">Sin programación</string>
 </resources>

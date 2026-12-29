@@ -6,9 +6,17 @@ import org.junit.Test
 /** Reglas de presentación de las tarjetas de inicio (S5). */
 class InicioFormatoTest {
     @Test
-    fun lasInicialesUsanLasDosPrimerasPalabras() {
-        assertEquals("C2", inicialesCanal("Canal 24 Horas"))
+    fun lasInicialesUsanLasDosPrimerasPalabrasConLetras() {
+        assertEquals("CH", inicialesCanal("Canal 24 Horas"))
         assertEquals("EG", inicialesCanal("  el   gran  canal "))
+    }
+
+    @Test
+    fun lasInicialesIgnoranNumerosYSignos() {
+        assertEquals("C", inicialesCanal("(C"))
+        assertEquals("TO", inicialesCanal("(36.4) Tooncast"))
+        assertEquals("BT", inicialesCanal("(37.1) Baby TV"))
+        assertEquals("?", inicialesCanal("(36.4) - 24"))
     }
 
     @Test

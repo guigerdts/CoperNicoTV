@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.ExoPlayer
 import com.copernicotv.app.data.BusquedaCatalogoRepositorio
 import com.copernicotv.app.data.DiagnosticoRepositorio
+import com.copernicotv.app.data.FavoritosRepositorio
 import com.copernicotv.app.data.HistorialRepositorio
 import com.copernicotv.app.data.PreferenciasReproduccion
 import com.copernicotv.app.data.ProgramaActual
@@ -61,6 +62,8 @@ sealed interface ReproductorUiState {
         val urlSaneada: String,
         val protocolo: ProtocoloStream,
         val programaActual: ProgramaActual? = null,
+        val programaSiguiente: ProgramaActual? = null,
+        val logo: ByteArray? = null,
     ) : ReproductorUiState {
         override fun toString(): String = "Listo(canalId=$canalId, protocolo=$protocolo)"
     }
@@ -87,6 +90,7 @@ data class ZapeoEstado(
  * solo adjunta su superficie: rotar, cambiar de modo de aspecto o redimensionar
  * nunca recrea el motor ni reinicia la posición.
  */
+@Suppress("TooManyFunctions")
 @HiltViewModel
 class ReproductorViewModel
     @Inject
@@ -101,6 +105,7 @@ class ReproductorViewModel
         private val configuracionImagen: ConfiguracionImagen,
         private val registroDiagnosticos: DiagnosticoRepositorio,
         private val historial: HistorialRepositorio,
+        private val favoritos: FavoritosRepositorio,
     ) : ViewModel() {
         private val _estado = MutableStateFlow<ReproductorUiState>(ReproductorUiState.Cargando)
         val estado: StateFlow<ReproductorUiState> = _estado.asStateFlow()
@@ -123,6 +128,10 @@ class ReproductorViewModel
         /** Volumen vigente en la escala 0..1 de Media3; no se persiste (E6-T6). */
         private val _volumen = MutableStateFlow(VOLUMEN_INICIAL)
         val volumen: StateFlow<Float> = _volumen.asStateFlow()
+
+        /** Favorito del Canal vigente, para el botón de la zona superior (S7). */
+        private val _esFavorito = MutableStateFlow(false)
+        val esFavorito: StateFlow<Boolean> = _esFavorito.asStateFlow()
 
         /**
          * Contador de solicitudes de re-attach de la superficie (E7-T10, S5).
@@ -187,6 +196,7 @@ class ReproductorViewModel
             carga =
                 viewModelScope.launch {
                     cerrarSesion()
+                    _esFavorito.value = false
                     _estado.value = ReproductorUiState.Cargando
                     when (val resultado = repositorio.resolver(canalId)) {
                         is ResultadoStream.Ok -> {
@@ -234,6 +244,7 @@ class ReproductorViewModel
                             if (sesion === nueva) {
                                 _estado.value = datos
                                 refrescarZapeo(resultado.stream.canalId)
+                                cargarExtras(resultado.stream.canalId)
                             }
                         }
                         is ResultadoStream.Error -> {
@@ -259,6 +270,22 @@ class ReproductorViewModel
             val id = ultimoCanalId ?: return
             if (carga?.isActive == true) return
             cargar(id)
+        }
+
+        /** Alterna el Favorito del Canal vigente sin salir de la reproducción (S7). */
+        fun alternarFavorito() {
+            val canalId = canalCargado ?: return
+            val nuevo = !_esFavorito.value
+            _esFavorito.value = nuevo
+            viewModelScope.launch {
+                val resultado =
+                    runCatching {
+                        if (nuevo) favoritos.agregar(canalId) else favoritos.quitar(canalId)
+                    }
+                if (canalCargado == canalId && resultado.isFailure) {
+                    _esFavorito.value = !nuevo
+                }
+            }
         }
 
         /** Zapea al Canal siguiente del Catálogo sin salir de la pantalla (E6-T6). */
@@ -318,6 +345,41 @@ class ReproductorViewModel
                 if (vigente is ReproductorUiState.Listo && vigente.canalId == canalId) {
                     _estado.value = vigente.copy(programaActual = programa)
                 }
+            }
+        }
+
+        /**
+         * Carga los datos de la zona superior y el Favorito del Canal vigente
+         * (S7): logo, programa siguiente y estado de Favorito. Cada dato llega
+         * en su propio hilo para que una descarga lenta no frene a los demás.
+         */
+        private fun cargarExtras(canalId: Long) {
+            viewModelScope.launch {
+                val favorito = runCatching { favoritos.esFavorito(canalId) }.getOrDefault(false)
+                if (canalCargado == canalId) _esFavorito.value = favorito
+            }
+            viewModelScope.launch {
+                val logo = runCatching { busqueda.logoDe(canalId) }.getOrNull()
+                if (canalCargado == canalId) {
+                    actualizarListo(canalId) { it.copy(logo = logo) }
+                }
+            }
+            viewModelScope.launch {
+                val siguiente =
+                    runCatching { busqueda.programasSiguientes(listOf(canalId))[canalId] }.getOrNull()
+                if (canalCargado == canalId) {
+                    actualizarListo(canalId) { it.copy(programaSiguiente = siguiente) }
+                }
+            }
+        }
+
+        private fun actualizarListo(
+            canalId: Long,
+            transformar: (ReproductorUiState.Listo) -> ReproductorUiState.Listo,
+        ) {
+            val vigente = _estado.value
+            if (vigente is ReproductorUiState.Listo && vigente.canalId == canalId) {
+                _estado.value = transformar(vigente)
             }
         }
 
@@ -395,6 +457,7 @@ class ReproductorViewModel
             cerrarSesion()
             canalCargado = null
             _zapeo.value = ZapeoEstado()
+            _esFavorito.value = false
             if (_estado.value !is ReproductorUiState.Error) {
                 _estado.value = ReproductorUiState.Cargando
             }

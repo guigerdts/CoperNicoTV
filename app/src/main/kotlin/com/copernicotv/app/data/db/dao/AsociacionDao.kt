@@ -75,6 +75,7 @@ data class AsociacionConDetalle(
  * y resolver el conflicto de identificadores distintos para la misma guía.
  */
 @Dao
+@Suppress("TooManyFunctions")
 interface AsociacionDao {
     @Insert
     suspend fun insertar(fila: AsociacionEntity): Long
@@ -198,6 +199,34 @@ interface AsociacionDao {
         """,
     )
     suspend fun programasActuales(
+        canalIds: List<Long>,
+        ahora: Instant,
+    ): List<ProgramaActualFila>
+
+    /**
+     * Programa siguiente a [ahora] de varios Canales en una sola consulta.
+     *
+     * Complementa a [programasActuales] para la zona superior del reproductor
+     * (S7): el orden deja primero una fila por Canal y prefiere la Asociación
+     * de menor `fuenteGuiaId`, igual que el programa actual.
+     */
+    @Query(
+        """
+        SELECT a.canalId AS canalId, p.titulo AS titulo, p.inicio AS inicio, p.fin AS fin
+        FROM Asociacion a
+        INNER JOIN FuenteGuia f ON f.id = a.fuenteGuiaId
+        INNER JOIN Programa p
+            ON p.generacionId = f.generacionPublicadaId
+            AND p.fuenteGuiaId = a.fuenteGuiaId
+            AND p.channelIdTexto = a.channelIdTexto
+        WHERE a.canalId IN (:canalIds)
+          AND a.estado = 'confirmada'
+          AND f.generacionPublicadaId IS NOT NULL
+          AND p.inicio > :ahora
+        ORDER BY a.canalId, a.fuenteGuiaId, p.inicio ASC, p.id ASC
+        """,
+    )
+    suspend fun programasSiguientes(
         canalIds: List<Long>,
         ahora: Instant,
     ): List<ProgramaActualFila>

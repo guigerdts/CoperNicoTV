@@ -42,12 +42,13 @@ private val GRUPOS_PREVIEW: List<GrupoOpcion> =
     listOf(GrupoOpcion(1L, "Deportes"), GrupoOpcion(2L, "Noticias"))
 private val PAISES_PREVIEW: List<String> = listOf("Argentina", "México")
 
-private fun canalPreview(): CanalBusqueda =
+private fun canalPreview(grupoNombre: String? = null): CanalBusqueda =
     CanalBusqueda(
         id = 1L,
         nombre = "Canal Demo con nombre largo",
         esFavorito = true,
         estaOculto = false,
+        grupoNombre = grupoNombre,
     ).apply {
         programaActual =
             ProgramaActual(
@@ -229,6 +230,22 @@ private fun VistaTarjetaPreview(esTv: Boolean) {
 }
 
 @Composable
+private fun VistaTarjetaPosterPreview() {
+    CoperNicoTheme(esTv = false) {
+        Box(modifier = Modifier.padding(12.dp)) {
+            TarjetaCanalPoster(
+                canal = canalPreview(grupoNombre = "⭐ TELESERIES"),
+                indice = 0,
+                logoSolicitado = { null },
+                focoSolicitado = false,
+                onReproducir = {},
+                onAcciones = {},
+            )
+        }
+    }
+}
+
+@Composable
 private fun VistaShellPreview(
     pestana: PestanaInicio,
     esTv: Boolean,
@@ -346,6 +363,12 @@ internal fun PreviewTarjetaTv() {
 @Composable
 internal fun PreviewTarjetaLetraGrande() {
     VistaTarjetaPreview(esTv = false)
+}
+
+@Preview(name = "Tarjeta póster · Teléfono", widthDp = 180, heightDp = 340, showBackground = true)
+@Composable
+internal fun PreviewTarjetaPosterTelefono() {
+    VistaTarjetaPosterPreview()
 }
 
 @Preview(name = "Inicio · Teléfono vertical", widthDp = 360, heightDp = 720, showBackground = true)

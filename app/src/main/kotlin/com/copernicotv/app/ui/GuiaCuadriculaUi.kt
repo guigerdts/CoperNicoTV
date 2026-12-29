@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -49,7 +50,6 @@ import com.copernicotv.app.R
 import com.copernicotv.app.data.CanalCuadricula
 import com.copernicotv.app.data.CanalGuia
 import com.copernicotv.app.data.ProgramaGuia
-import com.copernicotv.core.epg.BloquePrograma
 import com.copernicotv.core.epg.VentanaDia
 import com.copernicotv.core.epg.categoriasCuadricula
 import com.copernicotv.core.epg.filtrarCuadricula
@@ -111,9 +111,12 @@ data class CuadriculaAcciones(
  * Cada Canal ocupa una fila: una columna fija y angosta con logo y nombre y
  * sus programas a lo largo de un eje temporal ancho con desplazamiento
  * horizontal, línea roja para «ahora», selector de día, «Ir a ahora» y filtros
- * de categoría (desplegable) y favoritos. Los bloques demasiado angostos no
- * muestran texto: su detalle se abre al tocarlos. Los Canales sin programas en
- * la ventana muestran «Sin información».
+ * de categoría (desplegable) y favoritos en una sola fila desplazable.
+ *
+ * S15: los programas consecutivos con el mismo título se agrupan en un solo
+ * bloque visible, el título de un bloque que empezó antes del borde visible se
+ * corre para seguir a la vista y «Sin información» se dibuja fuera del
+ * desplazamiento horizontal para verse siempre.
  */
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
@@ -156,6 +159,7 @@ internal fun CuadriculaHoraria(
         )
         if (ventana == null) return@Column
         val anchoTotal = anchoHora * marcas.size
+        val anchoTotalPx = with(densidad) { anchoTotal.toPx() }
         LaunchedEffect(estado.irAhoraSolicitado, ventana, anchoTotal) {
             val fraccion = ventana.fraccionAhora(ahora)
             if (fraccion == null) {
@@ -181,9 +185,10 @@ internal fun CuadriculaHoraria(
             )
             return@Column
         }
+        val estadoFilas = rememberLazyListState()
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            state = rememberLazyListState(),
+            state = estadoFilas,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(filas, key = { it.canal.canalId }) { fila ->
@@ -192,6 +197,7 @@ internal fun CuadriculaHoraria(
                     ventana = ventana,
                     ahora = ahora,
                     anchoTotal = anchoTotal,
+                    anchoTotalPx = anchoTotalPx,
                     anchoCanal = anchoCanal,
                     altoFila = altoFila,
                     escalaFuente = escalaFuente,
@@ -218,66 +224,61 @@ private fun ControlesCuadricula(
     val etiquetaSiguiente = stringResource(R.string.guia_dia_siguiente)
     val etiquetaTodas = stringResource(R.string.guia_filtro_todas)
     val textoCategoria = estado.categoriaFiltro ?: etiquetaTodas
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            OutlinedButton(
-                onClick = acciones.onDiaAnterior,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(TAG_DIA_ANTERIOR_GUIA)
-                        .semantics { contentDescription = etiquetaAnterior },
-            ) { Text("‹") }
-            Text(
-                text = dia?.let(::fechaDiaLocal).orEmpty(),
-                style = MaterialTheme.typography.titleSmall,
-                color = colores.texto,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(
-                onClick = acciones.onDiaSiguiente,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag(TAG_DIA_SIGUIENTE_GUIA)
-                        .semantics { contentDescription = etiquetaSiguiente },
-            ) { Text("›") }
-            Button(
-                onClick = acciones.onIrAhora,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_IR_A_AHORA_GUIA),
-            ) { Text(stringResource(R.string.guia_ir_a_ahora)) }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SelectorFiltroDesplegable(
-                etiqueta = "$textoCategoria ▾",
-                etiquetaTodos = etiquetaTodas,
-                seleccionado = estado.categoriaFiltro != null,
-                opciones = categorias.map { categoria -> categoria to categoria },
-                tag = TAG_SELECTOR_CATEGORIA_GUIA,
-                prefijoTagOpcion = PREFIJO_TAG_CATEGORIA_GUIA,
-                tagTodos = TAG_FILTRO_TODAS_GUIA,
-                onTodos = { acciones.onSeleccionarCategoria(null) },
-                onOpcion = { categoria -> acciones.onSeleccionarCategoria(categoria) },
-            )
-            FilterChip(
-                selected = estado.soloFavoritos,
-                onClick = acciones.onAlternarSoloFavoritos,
-                label = { Text(stringResource(R.string.guia_filtro_favoritos)) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
-            )
-        }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        OutlinedButton(
+            onClick = acciones.onDiaAnterior,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(TAG_DIA_ANTERIOR_GUIA)
+                    .semantics { contentDescription = etiquetaAnterior },
+        ) { Text("‹") }
+        Text(
+            text = dia?.let(::fechaDiaLocal).orEmpty(),
+            style = MaterialTheme.typography.titleSmall,
+            color = colores.texto,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+        OutlinedButton(
+            onClick = acciones.onDiaSiguiente,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag(TAG_DIA_SIGUIENTE_GUIA)
+                    .semantics { contentDescription = etiquetaSiguiente },
+        ) { Text("›") }
+        Button(
+            onClick = acciones.onIrAhora,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_IR_A_AHORA_GUIA),
+        ) { Text(stringResource(R.string.guia_ir_a_ahora)) }
+        SelectorFiltroDesplegable(
+            etiqueta = "$textoCategoria ▾",
+            etiquetaTodos = etiquetaTodas,
+            seleccionado = estado.categoriaFiltro != null,
+            opciones = categorias.map { categoria -> categoria to categoria },
+            tag = TAG_SELECTOR_CATEGORIA_GUIA,
+            prefijoTagOpcion = PREFIJO_TAG_CATEGORIA_GUIA,
+            tagTodos = TAG_FILTRO_TODAS_GUIA,
+            onTodos = { acciones.onSeleccionarCategoria(null) },
+            onOpcion = { categoria -> acciones.onSeleccionarCategoria(categoria) },
+        )
+        FilterChip(
+            selected = estado.soloFavoritos,
+            onClick = acciones.onAlternarSoloFavoritos,
+            label = { Text(stringResource(R.string.guia_filtro_favoritos)) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
+        )
     }
 }
 
@@ -316,6 +317,7 @@ private fun FilaCuadricula(
     ventana: VentanaDia,
     ahora: Instant,
     anchoTotal: Dp,
+    anchoTotalPx: Float,
     anchoCanal: Dp,
     altoFila: Dp,
     escalaFuente: Float,
@@ -331,10 +333,8 @@ private fun FilaCuadricula(
             value = logoSolicitado(fila.canal.canalId)
         }
     val bloques =
-        remember(fila.programas, ventana) {
-            fila.programas.mapNotNull { programa ->
-                ventana.bloqueDe(programa.inicio, programa.fin)?.let { bloque -> programa to bloque }
-            }
+        remember(fila.programas, ventana, ahora) {
+            agruparBloquesGuia(fila.programas, ventana, ahora)
         }
     val fraccionAhora = ventana.fraccionAhora(ahora)
     Row(
@@ -371,74 +371,88 @@ private fun FilaCuadricula(
                 )
             }
         }
-        Box(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .height(altoFila)
-                    .background(colores.superficie)
-                    .horizontalScroll(desplazamiento),
-        ) {
-            Box(modifier = Modifier.width(anchoTotal).height(altoFila)) {
-                if (bloques.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.guia_sin_informacion),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colores.textoSecundario,
-                        modifier =
-                            Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 12.dp)
-                                .testTag(tagSinInformacionGuia(fila.canal.canalId)),
-                    )
-                }
-                bloques.forEach { (programa, bloque) ->
-                    BloqueProgramaCuadricula(
-                        programa = programa,
-                        bloque = bloque,
-                        anchoTotal = anchoTotal,
-                        altoFila = altoFila,
-                        escalaFuente = escalaFuente,
-                        esActual = !programa.inicio.isAfter(ahora) && ahora.isBefore(programa.fin),
-                        onAbrir = { onAbrirDetalle(programa) },
-                    )
-                }
-                if (fraccionAhora != null) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .offset(x = anchoTotal * fraccionAhora)
-                                .width(2.dp)
-                                .height(altoFila)
-                                .background(colores.rojo)
-                                .testTag(tagLineaAhoraGuia(fila.canal.canalId)),
-                    )
+        if (bloques.isEmpty()) {
+            // El aviso vive fuera del desplazamiento horizontal para que se vea
+            // siempre, sin importar a qué hora esté desplazada la cuadrícula.
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(altoFila)
+                        .background(colores.superficie)
+                        .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = stringResource(R.string.guia_sin_informacion),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colores.textoSecundario,
+                    modifier = Modifier.testTag(tagSinInformacionGuia(fila.canal.canalId)),
+                )
+            }
+        } else {
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(altoFila)
+                        .background(colores.superficie)
+                        .horizontalScroll(desplazamiento),
+            ) {
+                Box(modifier = Modifier.width(anchoTotal).height(altoFila)) {
+                    bloques.forEach { bloque ->
+                        BloqueProgramaCuadricula(
+                            bloque = bloque,
+                            anchoTotal = anchoTotal,
+                            anchoTotalPx = anchoTotalPx,
+                            altoFila = altoFila,
+                            escalaFuente = escalaFuente,
+                            esActual = !bloque.inicio.isAfter(ahora) && ahora.isBefore(bloque.fin),
+                            desplazamiento = desplazamiento,
+                            onAbrir = { onAbrirDetalle(bloque.ancla) },
+                        )
+                    }
+                    if (fraccionAhora != null) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .offset(x = anchoTotal * fraccionAhora)
+                                    .width(2.dp)
+                                    .height(altoFila)
+                                    .background(colores.rojo)
+                                    .testTag(tagLineaAhoraGuia(fila.canal.canalId)),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun BloqueProgramaCuadricula(
-    programa: ProgramaGuia,
-    bloque: BloquePrograma,
+    bloque: BloqueGuia,
     anchoTotal: Dp,
+    anchoTotalPx: Float,
     altoFila: Dp,
     escalaFuente: Float,
     esActual: Boolean,
+    desplazamiento: ScrollState,
     onAbrir: () -> Unit,
 ) {
     val colores = CoperNicoTema.colores
     val ancho =
-        (anchoTotal * (bloque.finFraccion - bloque.inicioFraccion))
+        (anchoTotal * (bloque.bloque.finFraccion - bloque.bloque.inicioFraccion))
             .coerceAtLeast(ANCHO_MINIMO_BLOQUE_GUIA)
     val mostrarTexto = mostrarTextoBloqueGuia(ancho.value, escalaFuente)
-    val hora = horaLocal(programa.inicio)
+    val hora = horaLocal(bloque.inicio)
+    val inicioPx = anchoTotalPx * bloque.bloque.inicioFraccion
+    val finPx = anchoTotalPx * bloque.bloque.finFraccion
     Box(
         modifier =
             Modifier
-                .offset(x = anchoTotal * bloque.inicioFraccion)
+                .offset(x = anchoTotal * bloque.bloque.inicioFraccion)
                 .width(ancho)
                 .height(altoFila)
                 .padding(PADDING_BLOQUE_GUIA)
@@ -448,17 +462,25 @@ private fun BloqueProgramaCuadricula(
                     if (mostrarTexto) {
                         Modifier
                     } else {
-                        Modifier.semantics { contentDescription = "${programa.titulo}, $hora" }
+                        Modifier.semantics { contentDescription = "${bloque.ancla.titulo}, $hora" }
                     },
                 )
                 .clickable(onClick = onAbrir)
-                .testTag(tagProgramaGuia(programa.id))
+                .testTag(tagProgramaGuia(bloque.ancla.id))
                 .padding(PADDING_TEXTO_BLOQUE_GUIA),
     ) {
         if (mostrarTexto) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Si el bloque empezó antes del borde visible, el texto se corre
+            // dentro del bloque para que el título quede a la vista (S15).
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier =
+                    Modifier.graphicsLayer {
+                        translationX = desplazamientoTituloBloque(inicioPx, finPx, desplazamiento.value)
+                    },
+            ) {
                 Text(
-                    text = programa.titulo,
+                    text = bloque.ancla.titulo,
                     style = MaterialTheme.typography.bodySmall,
                     color = colores.texto,
                     fontWeight = if (esActual) FontWeight.SemiBold else FontWeight.Normal,

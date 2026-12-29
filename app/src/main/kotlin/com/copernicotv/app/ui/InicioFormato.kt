@@ -3,11 +3,19 @@ package com.copernicotv.app.ui
 import java.util.Locale
 
 /**
- * Iniciales visibles de un Canal sin logo (S5): las dos primeras palabras usan
- * su primera letra; una sola palabra usa sus dos primeras letras.
+ * Iniciales visibles de un Canal sin logo (S5/S15): solo cuentan las letras, así
+ * que números, paréntesis, guiones y otros signos del nombre no producen
+ * iniciales como «(C». Las dos primeras palabras con letras usan su primera
+ * letra; una sola palabra con letras usa sus dos primeras letras.
  */
 internal fun inicialesCanal(nombre: String?): String {
-    val palabras = nombre?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty()
+    val palabras =
+        nombre
+            ?.trim()
+            ?.split(Regex("\\s+"))
+            .orEmpty()
+            .map { palabra -> palabra.filter { it.isLetter() } }
+            .filter { it.isNotEmpty() }
     if (palabras.isEmpty()) return "?"
     val iniciales =
         if (palabras.size == 1) {

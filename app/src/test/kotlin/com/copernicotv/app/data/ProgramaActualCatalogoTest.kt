@@ -77,6 +77,26 @@ class ProgramaActualCatalogoTest {
     }
 
     @Test
+    fun `programasSiguientes trae el proximo programa vigente por canal confirmado y publicado`() {
+        runBlocking {
+            val programas = db.asociacionDao().programasSiguientes(canales.values.toList(), ahora)
+            assertEquals(listOf("Futuro A"), programas.map { it.titulo })
+            assertEquals(canales.getValue("A"), programas.single().canalId)
+            assertEquals(ahora.plusSeconds(1800), programas.single().inicio)
+            assertEquals(ahora.plusSeconds(5400), programas.single().fin)
+        }
+    }
+
+    @Test
+    fun `el mapa de programas siguientes se indexa por canal y omite canales sin futuro`() {
+        runBlocking {
+            val mapa = repositorio.programasSiguientes(canales.values.toList(), ahora)
+            assertEquals(setOf(canales.getValue("A")), mapa.keys)
+            assertEquals("Futuro A", mapa.getValue(canales.getValue("A")).titulo)
+        }
+    }
+
+    @Test
     fun `el paging source enriquecido completa la pagina con una sola consulta por lote`() {
         runBlocking {
             val base =

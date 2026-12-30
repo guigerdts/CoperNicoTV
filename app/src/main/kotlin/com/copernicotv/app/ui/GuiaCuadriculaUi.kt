@@ -21,15 +21,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +42,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -131,6 +138,7 @@ internal fun CuadriculaHoraria(
     val colores = CoperNicoTema.colores
     val zona = remember { java.time.ZoneId.systemDefault() }
     val dia = estado.diaSeleccionado
+    val hoy = remember(ahora, zona) { ahora.atZone(zona).toLocalDate() }
     val ventana = remember(dia, zona) { dia?.let { ventanaDia(it, zona) } }
     val marcas = remember(ventana) { ventana?.marcasHorarias().orEmpty() }
     val filas =
@@ -153,6 +161,7 @@ internal fun CuadriculaHoraria(
         ControlesCuadricula(
             estado = estado,
             dia = dia,
+            hoy = hoy,
             categorias = categorias,
             acciones = acciones,
         )
@@ -215,6 +224,7 @@ internal fun CuadriculaHoraria(
 private fun ControlesCuadricula(
     estado: GuiaUiState,
     dia: LocalDate?,
+    hoy: LocalDate,
     categorias: List<String>,
     acciones: CuadriculaAcciones,
 ) {
@@ -222,70 +232,127 @@ private fun ControlesCuadricula(
     val etiquetaAnterior = stringResource(R.string.guia_dia_anterior)
     val etiquetaSiguiente = stringResource(R.string.guia_dia_siguiente)
     val etiquetaTodas = stringResource(R.string.guia_filtro_todas)
-    val textoCategoria = estado.categoriaFiltro ?: etiquetaTodas
+    val etiquetaFavoritos = stringResource(R.string.guia_filtro_favoritos)
+    val etiquetaCategoria = stringResource(R.string.guia_categoria_icono)
     Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        OutlinedButton(
+        IconButton(
             onClick = acciones.onDiaAnterior,
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier =
                 Modifier
-                    .width(48.dp)
-                    .heightIn(min = 48.dp)
                     .testTag(TAG_DIA_ANTERIOR_GUIA)
                     .semantics { contentDescription = etiquetaAnterior },
-        ) { Text("‹") }
+        ) {
+            Text("‹", style = MaterialTheme.typography.titleMedium, color = colores.texto, maxLines = 1)
+        }
+        // La etiqueta de día ocupa el espacio flexible: en pantallas angostas se
+        // acorta a «Hoy»/«Ayer»/«Mañana» o a la fecha abreviada sin recortarse.
         Text(
-            text = dia?.let(::fechaDiaLocal).orEmpty(),
-            style = MaterialTheme.typography.labelLarge,
+            text = etiquetaDiaGuia(dia, hoy),
+            style = MaterialTheme.typography.titleSmall,
             color = colores.texto,
             maxLines = 1,
+            softWrap = false,
             textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
         )
-        OutlinedButton(
+        IconButton(
             onClick = acciones.onDiaSiguiente,
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
             modifier =
                 Modifier
-                    .width(48.dp)
-                    .heightIn(min = 48.dp)
                     .testTag(TAG_DIA_SIGUIENTE_GUIA)
                     .semantics { contentDescription = etiquetaSiguiente },
-        ) { Text("›") }
-        Button(
+        ) {
+            Text("›", style = MaterialTheme.typography.titleMedium, color = colores.texto, maxLines = 1)
+        }
+        TextButton(
             onClick = acciones.onIrAhora,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_IR_A_AHORA_GUIA),
-        ) { Text(stringResource(R.string.guia_ir_a_ahora)) }
-        SelectorFiltroDesplegable(
-            etiqueta = "$textoCategoria ▾",
-            etiquetaTodos = etiquetaTodas,
-            seleccionado = estado.categoriaFiltro != null,
-            opciones = categorias.map { categoria -> categoria to categoria },
-            tag = TAG_SELECTOR_CATEGORIA_GUIA,
-            prefijoTagOpcion = PREFIJO_TAG_CATEGORIA_GUIA,
-            tagTodos = TAG_FILTRO_TODAS_GUIA,
-            onTodos = { acciones.onSeleccionarCategoria(null) },
-            onOpcion = { categoria -> acciones.onSeleccionarCategoria(categoria) },
+        ) {
+            Text(stringResource(R.string.guia_ahora_boton), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        SelectorCategoriaGuia(
+            categoriaActiva = estado.categoriaFiltro,
+            etiquetaCategoria = etiquetaCategoria,
+            etiquetaTodas = etiquetaTodas,
+            categorias = categorias,
+            acciones = acciones,
         )
-        if (estado.soloFavoritos) {
-            Button(
-                onClick = acciones.onAlternarSoloFavoritos,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
-            ) { Text(stringResource(R.string.guia_filtro_favoritos)) }
-        } else {
-            OutlinedButton(
-                onClick = acciones.onAlternarSoloFavoritos,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_FAVORITOS_GUIA),
-            ) { Text(stringResource(R.string.guia_filtro_favoritos)) }
+        IconButton(
+            onClick = acciones.onAlternarSoloFavoritos,
+            modifier =
+                Modifier
+                    .testTag(TAG_FILTRO_FAVORITOS_GUIA)
+                    .semantics {
+                        contentDescription = etiquetaFavoritos
+                        if (estado.soloFavoritos) stateDescription = etiquetaFavoritos
+                    },
+        ) {
+            Icon(
+                painter =
+                    painterResource(
+                        if (estado.soloFavoritos) {
+                            R.drawable.ic_reproductor_favorito_lleno
+                        } else {
+                            R.drawable.ic_reproductor_favorito
+                        },
+                    ),
+                contentDescription = null,
+                tint = if (estado.soloFavoritos) colores.rojo else colores.texto,
+            )
+        }
+    }
+}
+
+/** Selector de categoría como icono con menú desplegable (S18). */
+@Composable
+private fun SelectorCategoriaGuia(
+    categoriaActiva: String?,
+    etiquetaCategoria: String,
+    etiquetaTodas: String,
+    categorias: List<String>,
+    acciones: CuadriculaAcciones,
+) {
+    var expandido by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expandido = true },
+            modifier =
+                Modifier
+                    .testTag(TAG_SELECTOR_CATEGORIA_GUIA)
+                    .semantics {
+                        contentDescription = etiquetaCategoria
+                        stateDescription = categoriaActiva ?: etiquetaTodas
+                    },
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_guia_categoria),
+                contentDescription = null,
+                tint = if (categoriaActiva != null) CoperNicoTema.colores.azul else CoperNicoTema.colores.texto,
+            )
+        }
+        DropdownMenu(expanded = expandido, onDismissRequest = { expandido = false }) {
+            DropdownMenuItem(
+                text = { Text(etiquetaTodas) },
+                onClick = {
+                    acciones.onSeleccionarCategoria(null)
+                    expandido = false
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TAG_FILTRO_TODAS_GUIA),
+            )
+            categorias.forEach { categoria ->
+                DropdownMenuItem(
+                    text = { Text(categoria) },
+                    onClick = {
+                        acciones.onSeleccionarCategoria(categoria)
+                        expandido = false
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag(tagFiltroCategoriaGuia(categoria)),
+                )
+            }
         }
     }
 }

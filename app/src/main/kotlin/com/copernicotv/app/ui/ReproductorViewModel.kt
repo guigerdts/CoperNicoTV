@@ -129,6 +129,13 @@ class ReproductorViewModel
         private val _volumen = MutableStateFlow(VOLUMEN_INICIAL)
         val volumen: StateFlow<Float> = _volumen.asStateFlow()
 
+        /**
+         * Brillo del reproductor en la escala 0..1 (S18). Solo superpone un
+         * velo sobre el video: no cambia el brillo del sistema ni se persiste.
+         */
+        private val _brillo = MutableStateFlow(BRILLO_INICIAL)
+        val brillo: StateFlow<Float> = _brillo.asStateFlow()
+
         /** Favorito del Canal vigente, para el botón de la zona superior (S7). */
         private val _esFavorito = MutableStateFlow(false)
         val esFavorito: StateFlow<Boolean> = _esFavorito.asStateFlow()
@@ -307,6 +314,11 @@ class ReproductorViewModel
             sesion?.fijarVolumen(nuevo)
         }
 
+        /** Fija el brillo del reproductor en 0..1 (S18), sin tocar el sistema. */
+        fun fijarBrillo(valor: Float) {
+            _brillo.value = limitarVolumen(valor)
+        }
+
         /**
          * Consulta el universo de zapeo y carga el Canal vecino.
          *
@@ -458,6 +470,7 @@ class ReproductorViewModel
             canalCargado = null
             _zapeo.value = ZapeoEstado()
             _esFavorito.value = false
+            _brillo.value = BRILLO_INICIAL
             if (_estado.value !is ReproductorUiState.Error) {
                 _estado.value = ReproductorUiState.Cargando
             }
@@ -644,5 +657,6 @@ class ReproductorViewModel
 
         private companion object {
             const val VOLUMEN_INICIAL = 1.0f
+            const val BRILLO_INICIAL = 1.0f
         }
     }

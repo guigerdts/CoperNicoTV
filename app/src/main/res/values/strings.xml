@@ -204,6 +204,8 @@
     <string name="guia_sin_informacion">Sin información</string>
     <string name="guia_filtro_todas">Todas</string>
     <string name="guia_filtro_favoritos">Favoritos</string>
+    <string name="guia_categoria_icono">Categoría</string>
+    <string name="guia_ahora_boton">Ahora</string>
     <string name="guia_filtro_sin_resultados">Ningún canal coincide con el filtro.</string>
     <string name="catalogo_reproducir">Reproducir</string>
     <string name="reproductor_volver">Volver</string>
@@ -267,6 +269,9 @@
     <string name="reproductor_volumen_bajar">Bajar volumen</string>
     <string name="reproductor_volumen_subir">Subir volumen</string>
     <string name="reproductor_volumen_valor">Volumen: %1$d%%</string>
+    <string name="reproductor_aspecto_estado">Aspecto: %1$s</string>
+    <string name="reproductor_gesto_volumen">Volumen %1$d%%</string>
+    <string name="reproductor_gesto_brillo">Brillo %1$d%%</string>
 
     <!-- Sistema OTA de la app (canal propio, separado de las listas). -->
     <string name="ota_canal_nombre">Actualizaciones de la app</string>

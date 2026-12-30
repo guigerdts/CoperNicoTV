@@ -92,7 +92,7 @@ class ReproductorPistasTvTest {
         composeRule.esperarFocoEn(tagPistaAudio(1))
         pulsar(tagPistaAudio(1), Key.DirectionCenter)
 
-        composeRule.esperarTexto(TAG_REPRODUCTOR_AUDIO, "Audio: Inglés")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_AUDIO, "Audio: Inglés")
         composeRule.esperarTagAusente(TAG_REPRODUCTOR_PANEL_PISTAS)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_AUDIO)
         assertSame("Cambiar de audio recreó la sesión Media3", sesion, viewModel.sesionActual())
@@ -127,7 +127,7 @@ class ReproductorPistasTvTest {
         composeRule.esperarFocoEn(tagPistaSubtitulos(0))
         pulsar(tagPistaSubtitulos(0), Key.DirectionCenter)
 
-        composeRule.esperarTexto(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Español")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Español")
         composeRule.esperarTagAusente(TAG_REPRODUCTOR_PANEL_PISTAS)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SUBTITULOS)
 
@@ -136,7 +136,7 @@ class ReproductorPistasTvTest {
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SUBTITULOS_DESACTIVADOS)
         pulsar(TAG_REPRODUCTOR_SUBTITULOS_DESACTIVADOS, Key.DirectionCenter)
 
-        composeRule.esperarTexto(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Desactivados")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Desactivados")
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SUBTITULOS)
         // Misma carrera que en audio: la UI se actualiza antes de que termine
         // la escritura en DataStore.

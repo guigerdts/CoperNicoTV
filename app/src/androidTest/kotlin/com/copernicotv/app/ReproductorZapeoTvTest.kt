@@ -12,6 +12,7 @@ import com.copernicotv.app.data.CatalogoRepositorio
 import com.copernicotv.app.data.db.AppDatabase
 import com.copernicotv.app.ui.ReproductorUiState
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_ALTERNAR
+import com.copernicotv.app.ui.TAG_REPRODUCTOR_AVANZAR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_SIGUIENTE
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLUMEN_BAJAR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLUMEN_SUBIR
@@ -73,10 +74,13 @@ class ReproductorZapeoTvTest {
         esperarCanal(ids.getValue("Canal A"))
         composeRule.mostrarControlesConDpad()
         composeRule.esperarFocoEnAlternar()
-
-        // De play/pausa a la derecha está el zapeo siguiente; el centro activa.
+        // S18: a la derecha de play/pausa va +10 s; debajo, el zapeo siguiente.
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_ALTERNAR).performKeyInput {
             pressKey(Key.DirectionRight)
+        }
+        composeRule.esperarFocoEn(TAG_REPRODUCTOR_AVANZAR)
+        composeRule.onNodeWithTag(TAG_REPRODUCTOR_AVANZAR).performKeyInput {
+            pressKey(Key.DirectionDown)
         }
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SIGUIENTE)
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_SIGUIENTE).performKeyInput {

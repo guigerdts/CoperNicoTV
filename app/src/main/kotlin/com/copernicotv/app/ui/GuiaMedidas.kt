@@ -1,5 +1,8 @@
 package com.copernicotv.app.ui
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 /**
  * Medidas adaptativas de la cuadrícula de la Guía (S13).
  *
@@ -54,3 +57,33 @@ internal fun mostrarTextoBloqueGuia(
     anchoBloqueDp: Float,
     escalaFuente: Float,
 ): Boolean = anchoBloqueDp >= anchoMinimoTextoBloqueGuia(escalaFuente)
+
+private val FORMATO_DIA_GUIA: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", LOCALE_ES)
+
+private val FORMATO_DIA_ANO_GUIA: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yy", LOCALE_ES)
+
+/**
+ * Etiqueta corta del día seleccionado en los controles de la Guía (S18):
+ * «Hoy», «Ayer», «Mañana» o la fecha abreviada en español, con año de dos
+ * dígitos solo cuando no es el año en curso. Sin día seleccionado no hay texto.
+ */
+internal fun etiquetaDiaGuia(
+    fecha: LocalDate?,
+    hoy: LocalDate,
+): String {
+    if (fecha == null) return ""
+    return when (fecha) {
+        hoy -> "Hoy"
+        hoy.minusDays(1) -> "Ayer"
+        hoy.plusDays(1) -> "Mañana"
+        else -> {
+            if (fecha.year == hoy.year) {
+                FORMATO_DIA_GUIA.format(fecha)
+            } else {
+                FORMATO_DIA_ANO_GUIA.format(fecha)
+            }
+        }
+    }
+}

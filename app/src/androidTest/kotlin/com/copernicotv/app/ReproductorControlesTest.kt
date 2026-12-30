@@ -77,7 +77,10 @@ class ReproductorControlesTest {
         composeRule.esperarFase("Pausado")
 
         val enPausa = composeRule.posicionMs()
-        Thread.sleep(1_500L)
+        val inicioEspera = System.nanoTime()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            System.nanoTime() - inicioEspera >= 1_500_000_000L
+        }
         val trasEspera = composeRule.posicionMs()
         assertTrue(
             "La posición avanzó con el reproductor en pausa: $enPausa -> $trasEspera",
@@ -110,14 +113,14 @@ class ReproductorControlesTest {
         val viewModel = composeRule.viewModelReproductor()
         val sesion = viewModel.sesionActual() ?: error("Sin sesión activa")
         composeRule.mostrarControlesConToque()
-        assertEquals("Ajustar", composeRule.textoDeTag(TAG_REPRODUCTOR_ASPECTO))
+        assertEquals("Aspecto: Ajustar", composeRule.descripcionDeTag(TAG_REPRODUCTOR_ASPECTO))
         val antes = composeRule.posicionMs()
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_ASPECTO).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.mostrarControlesConToque()
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_ASPECTO).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Zoom")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Zoom")
 
         composeRule.esperarHasta { composeRule.posicionMs() > antes }
         assertSame("El cambio de aspecto recreó la sesión Media3", sesion, viewModel.sesionActual())

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -38,10 +39,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,7 +91,6 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 
 /** Etiqueta de la superficie de reproducción (E6-T1). */
 const val TAG_REPRODUCTOR = "reproductor"
@@ -155,6 +157,12 @@ const val TAG_REPRODUCTOR_SECUNDARIOS = "reproductor-secundarios"
 
 /** Etiqueta del indicador de búfer. */
 const val TAG_REPRODUCTOR_BUFFER = "reproductor-buffer"
+
+/** Etiqueta del indicador de volumen/brillo mientras se desliza (S18). */
+const val TAG_REPRODUCTOR_GESTO_INDICADOR = "reproductor-gesto-indicador"
+
+/** Etiqueta del velo de brillo que cubre el video dentro del reproductor (S18). */
+const val TAG_REPRODUCTOR_BRILLO = "reproductor-brillo"
 
 /** Etiqueta del aviso de reintento durante la recuperación (E6-T4). */
 const val TAG_REPRODUCTOR_REINTENTO = "reproductor-reintento"
@@ -238,6 +246,7 @@ fun ReproductorScreen(
     val controlesSecundariosVisibles by viewModel.controlesSecundariosVisibles.collectAsStateWithLifecycle()
     val diagnostico by viewModel.diagnostico.collectAsStateWithLifecycle()
     val volumen by viewModel.volumen.collectAsStateWithLifecycle()
+    val brillo by viewModel.brillo.collectAsStateWithLifecycle()
     val zapeo by viewModel.zapeo.collectAsStateWithLifecycle()
     val solicitudSuperficie by viewModel.solicitudSuperficie.collectAsStateWithLifecycle()
     val favorito by viewModel.esFavorito.collectAsStateWithLifecycle()
@@ -248,11 +257,14 @@ fun ReproductorScreen(
     val primarios =
         PrimariosZapeo(
             volumen = volumen,
+            brillo = brillo,
             zapeo = zapeo,
             alZapearAnterior = viewModel::zapearAnterior,
             alZapearSiguiente = viewModel::zapearSiguiente,
             alSubirVolumen = viewModel::subirVolumen,
             alBajarVolumen = viewModel::bajarVolumen,
+            alFijarVolumen = viewModel::fijarVolumen,
+            alFijarBrillo = viewModel::fijarBrillo,
         )
     val navegar =
         NavegacionReproductor(
@@ -346,6 +358,9 @@ private fun SuperficieReproductor(
     var diagnosticoAbierto by rememberSaveable { mutableStateOf(false) }
     var interacciones by remember { mutableLongStateOf(0L) }
     var arrastreMs by remember { mutableStateOf<Long?>(null) }
+    var gestoLado by remember { mutableStateOf<LadoGesto?>(null) }
+    var gestoValor by remember { mutableFloatStateOf(1f) }
+    val primariosActuales = rememberUpdatedState(primarios)
     val enfoqueRaiz = remember { FocusRequester() }
     val enfoqueAlternar = remember { FocusRequester() }
     var diagnosticoPrevio by remember { mutableStateOf(false) }
@@ -435,9 +450,59 @@ private fun SuperficieReproductor(
                     },
                     alRevelar = revelar,
                 )
+                .pointerInput(Unit) {
+                    var ladoActivo: LadoGesto? = null
+                    var valorInicial = 0f
+                    var deltaAcumulado = 0f
+                    var alto = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { posicion ->
+                            val actuales = primariosActuales.value
+                            ladoActivo = ladoGesto(posicion.x, size.width.toFloat())
+                            valorInicial =
+                                if (ladoActivo == LadoGesto.VOLUMEN) {
+                                    actuales.volumen
+                                } else {
+                                    actuales.brillo
+                                }
+                            deltaAcumulado = 0f
+                            alto = size.height.toFloat()
+                            gestoLado = ladoActivo
+                            gestoValor = valorInicial
+                        },
+                        onVerticalDrag = { cambio, deltaY ->
+                            cambio.consume()
+                            deltaAcumulado += deltaY
+                            val nuevo = valorGesto(valorInicial, deltaAcumulado, alto)
+                            val lado = ladoActivo ?: return@detectVerticalDragGestures
+                            when (lado) {
+                                LadoGesto.VOLUMEN -> primariosActuales.value.alFijarVolumen(nuevo)
+                                LadoGesto.BRILLO -> primariosActuales.value.alFijarBrillo(nuevo)
+                            }
+                            gestoValor = nuevo
+                        },
+                        onDragEnd = {
+                            ladoActivo = null
+                            gestoLado = null
+                        },
+                        onDragCancel = {
+                            ladoActivo = null
+                            gestoLado = null
+                        },
+                    )
+                }
                 .focusable(),
     ) {
         SuperficieVideo(motor, modos.modo, solicitudSuperficie)
+        if (primarios.brillo < 1f) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = opacidadBrillo(primarios.brillo)))
+                        .testTag(TAG_REPRODUCTOR_BRILLO),
+            )
+        }
         IndicadorCarga(fase)
         AvisoRecuperacion(estado)
         AvisoRecuperada(estado)
@@ -457,8 +522,10 @@ private fun SuperficieReproductor(
                 enfoques = enfoques,
                 acciones = acciones,
                 accionesPistas = accionesPistas,
+                esTelevision = esTelevision,
             )
         }
+        gestoLado?.let { lado -> IndicadorGesto(lado, gestoValor) }
         if (diagnosticoAbierto) {
             PanelDiagnostico(
                 diagnostico = diagnostico,
@@ -539,11 +606,14 @@ private fun accionesReproductor(
  */
 private data class PrimariosZapeo(
     val volumen: Float,
+    val brillo: Float,
     val zapeo: ZapeoEstado,
     val alZapearAnterior: () -> Unit,
     val alZapearSiguiente: () -> Unit,
     val alSubirVolumen: () -> Unit,
     val alBajarVolumen: () -> Unit,
+    val alFijarVolumen: (Float) -> Unit,
+    val alFijarBrillo: (Float) -> Unit,
 )
 
 /**
@@ -559,7 +629,7 @@ private data class NavegacionReproductor(
 )
 
 /** Acciones que la barra de controles delega en la pantalla. */
-private data class AccionesReproductor(
+internal data class AccionesReproductor(
     val alAlternar: () -> Unit,
     val alDesplazar: (Long) -> Unit,
     val alArrastrar: (Long) -> Unit,
@@ -618,6 +688,7 @@ private fun BoxScope.Controles(
     enfoques: EnfoquesControles,
     acciones: AccionesReproductor,
     accionesPistas: AccionesPistas,
+    esTelevision: Boolean,
 ) {
     Box(
         modifier =
@@ -645,6 +716,7 @@ private fun BoxScope.Controles(
             enfoques = enfoques,
             acciones = acciones,
             accionesPistas = accionesPistas,
+            esTelevision = esTelevision,
         )
     }
 }
@@ -731,6 +803,7 @@ private fun BoxScope.BarraInferior(
     enfoques: EnfoquesControles,
     acciones: AccionesReproductor,
     accionesPistas: AccionesPistas,
+    esTelevision: Boolean,
 ) {
     val duracion = estado.duracionMs
     val posicion = (arrastreMs ?: estado.posicionMs).coerceIn(0L, maxOf(duracion, 0L))
@@ -753,18 +826,24 @@ private fun BoxScope.BarraInferior(
         }
         AvisoPistas(pistas)
         FilaProgreso(duracion, posicion, estado.puedeBuscar, acciones)
-        // E6-T6: el volumen es un control primario del contrato y permanece
-        // visible junto a la fila principal, fuera de los secundarios S17b.
-        // Vive encima de la fila primaria para que el recorrido del D-pad
-        // validado en E6-T3 (bajar desde play alcanza las pistas) no cambie.
-        FilaVolumen(primarios.volumen, acciones)
-        FilaBotones(fase, modos.modo, modos.secundariosVisibles, estado.puedeBuscar, primarios.zapeo, enfoques.alternar, acciones)
-        // S17b: los selectores de pista (audio y subtítulos) también son
-        // controles secundarios fijos; el aviso de preferencia no disponible
-        // no lo es y permanece visible.
-        if (modos.secundariosVisibles) {
-            FilaPistas(pistas, enfoques, panelPistas.alAbrir)
+        // S18: el volumen solo conserva botones en TV; en móvil se ajusta con
+        // el gesto vertical de la mitad izquierda.
+        if (esTelevision) {
+            FilaVolumen(primarios.volumen, enfoques, acciones)
         }
+        FilaBotones(
+            fase = fase,
+            modo = modos.modo,
+            secundariosVisibles = modos.secundariosVisibles,
+            puedeBuscar = estado.puedeBuscar,
+            esVivo = duracion <= 0L,
+            zapeo = primarios.zapeo,
+            pistas = pistas,
+            enfoques = enfoques,
+            acciones = acciones,
+            alAbrirPanel = panelPistas.alAbrir,
+            esTelevision = esTelevision,
+        )
     }
 }
 
@@ -806,144 +885,6 @@ private fun FilaProgreso(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag(TAG_REPRODUCTOR_DURACION),
         )
-    }
-}
-
-@Composable
-private fun FilaBotones(
-    fase: EstadoReproductor,
-    modo: ModoAspecto,
-    secundariosVisibles: Boolean,
-    puedeBuscar: Boolean,
-    zapeo: ZapeoEstado,
-    enfoqueAlternar: FocusRequester,
-    acciones: AccionesReproductor,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        // Espaciado compacto: en la fila móvil el ancho es escaso y cada dp
-        // cuenta para que el control de secundarios no quede a ancho cero.
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // E6-T6: el zapeo es un control primario como play/pausa; permanece
-        // siempre visible y se deshabilita en los límites de navegación sin
-        // envolver la navegación. Los iconos vectoriales dejan sitio en la
-        // fila móvil a los botones secundarios de S17b (S14); la etiqueta
-        // completa vive en la descripción de contenido para accesibilidad.
-        BotonControl(
-            etiqueta = stringResource(R.string.reproductor_anterior),
-            tag = TAG_REPRODUCTOR_ANTERIOR,
-            onClick = acciones.alZapearAnterior,
-            habilitado = zapeo.tieneAnterior,
-            paddingHorizontal = 8.dp,
-        ) { IconoControl(R.drawable.ic_reproductor_anterior) }
-        BotonControl(
-            etiqueta =
-                stringResource(
-                    if (fase == EstadoReproductor.REPRODUCIENDO) {
-                        R.string.reproductor_pausar
-                    } else {
-                        R.string.reproductor_play
-                    },
-                ),
-            tag = TAG_REPRODUCTOR_ALTERNAR,
-            onClick = acciones.alAlternar,
-            destacado = true,
-            modifier = Modifier.focusRequester(enfoqueAlternar),
-            paddingHorizontal = 10.dp,
-        ) {
-            IconoControl(
-                recurso =
-                    if (fase == EstadoReproductor.REPRODUCIENDO) {
-                        R.drawable.ic_reproductor_pausa
-                    } else {
-                        R.drawable.ic_reproductor_play
-                    },
-            )
-        }
-        BotonControl(
-            etiqueta = stringResource(R.string.reproductor_siguiente),
-            tag = TAG_REPRODUCTOR_SIGUIENTE,
-            onClick = acciones.alZapearSiguiente,
-            habilitado = zapeo.tieneSiguiente,
-            paddingHorizontal = 8.dp,
-        ) { IconoControl(R.drawable.ic_reproductor_siguiente) }
-        // S17b: retroceso, avance y aspecto son controles secundarios fijos;
-        // play/pausa es el control primario y permanece siempre.
-        if (secundariosVisibles) {
-            BotonControl(
-                etiqueta = stringResource(R.string.reproductor_retroceder),
-                tag = TAG_REPRODUCTOR_RETROCEDER,
-                onClick = { acciones.alDesplazar(-SALTO_BUSQUEDA_MS) },
-                habilitado = puedeBuscar,
-                paddingHorizontal = 6.dp,
-            ) { IconoControl(R.drawable.ic_reproductor_retroceder) }
-            BotonControl(
-                etiqueta = stringResource(R.string.reproductor_avanzar),
-                tag = TAG_REPRODUCTOR_AVANZAR,
-                onClick = { acciones.alDesplazar(SALTO_BUSQUEDA_MS) },
-                habilitado = puedeBuscar,
-                paddingHorizontal = 6.dp,
-            ) { IconoControl(R.drawable.ic_reproductor_avanzar) }
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        if (secundariosVisibles) {
-            BotonControl(
-                etiqueta = stringResource(R.string.reproductor_aspecto),
-                tag = TAG_REPRODUCTOR_ASPECTO,
-                onClick = acciones.alCambiarModo,
-                paddingHorizontal = 8.dp,
-            ) { Text(stringResource(modo.recursoEtiqueta())) }
-        }
-        BotonControl(
-            etiqueta =
-                stringResource(
-                    if (secundariosVisibles) {
-                        R.string.reproductor_secundarios_desc_ocultar
-                    } else {
-                        R.string.reproductor_secundarios_desc_mostrar
-                    },
-                ),
-            tag = TAG_REPRODUCTOR_SECUNDARIOS,
-            onClick = acciones.alAlternarSecundarios,
-            paddingHorizontal = 8.dp,
-        ) { IconoControl(R.drawable.ic_reproductor_secundarios) }
-    }
-}
-
-/**
- * Fila de volumen (E6-T6): bajar, valor porcentual visible y subir. El paso y
- * los límites son reglas puras de [limitarVolumen]; Media3 es la única verdad
- * del nivel aplicado a la salida.
- */
-@Composable
-private fun FilaVolumen(
-    volumen: Float,
-    acciones: AccionesReproductor,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BotonControl(
-            etiqueta = stringResource(R.string.reproductor_volumen_bajar),
-            tag = TAG_REPRODUCTOR_VOLUMEN_BAJAR,
-            onClick = acciones.alBajarVolumen,
-            paddingHorizontal = 8.dp,
-        ) { IconoControl(R.drawable.ic_reproductor_volumen_bajar) }
-        Text(
-            text = stringResource(R.string.reproductor_volumen_valor, (volumen * 100).roundToInt()),
-            color = ColoresVideo.texto,
-            style = MaterialTheme.typography.labelMedium,
-            modifier =
-                Modifier
-                    .padding(horizontal = 8.dp)
-                    .testTag(TAG_REPRODUCTOR_VOLUMEN_VALOR),
-        )
-        BotonControl(
-            etiqueta = stringResource(R.string.reproductor_volumen_subir),
-            tag = TAG_REPRODUCTOR_VOLUMEN_SUBIR,
-            onClick = acciones.alSubirVolumen,
-            paddingHorizontal = 8.dp,
-        ) { IconoControl(R.drawable.ic_reproductor_volumen_subir) }
     }
 }
 
@@ -1208,7 +1149,7 @@ internal fun etiquetaFase(fase: EstadoReproductor): String =
         EstadoReproductor.ERROR -> stringResource(R.string.reproductor_fase_error)
     }
 
-private fun ModoAspecto.recursoEtiqueta(): Int =
+internal fun ModoAspecto.recursoEtiqueta(): Int =
     when (this) {
         ModoAspecto.AJUSTAR -> R.string.reproductor_modo_ajustar
         ModoAspecto.RELLENAR -> R.string.reproductor_modo_rellenar

@@ -1,25 +1,31 @@
 package com.copernicotv.app
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.platform.app.InstrumentationRegistry
 import com.copernicotv.app.data.CatalogoRepositorio
 import com.copernicotv.app.data.db.AppDatabase
+import com.copernicotv.app.ui.PREFIJO_TAG_CANAL
 import com.copernicotv.app.ui.ReproductorUiState
+import com.copernicotv.app.ui.TAG_REPRODUCTOR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_ANTERIOR
+import com.copernicotv.app.ui.TAG_REPRODUCTOR_BRILLO
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_ERROR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_SIGUIENTE
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLUMEN_BAJAR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLUMEN_SUBIR
 import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLUMEN_VALOR
+import com.copernicotv.app.ui.TAG_REPRODUCTOR_VOLVER
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -167,36 +173,57 @@ class ReproductorZapeoTest {
     }
 
     @Test
-    fun elVolumenSeAplicaAlMotorRespetaLimitesYSeConservaEnElZapeo() {
+    fun elVolumenSeAjustaConGestoIzquierdoYSeConservaEnElZapeo() {
         sembrarTresCanales()
         abrirPrimerCanal()
         val viewModel = composeRule.viewModelReproductor()
         composeRule.mostrarControlesConToque()
 
-        repeat(5) { composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLUMEN_BAJAR).performClick() }
-        composeRule.esperarHasta { composeRule.volumenMotorEn(viewModel) == 0.5f }
-        assertEquals("Volumen: 50%", composeRule.textoDeTag(TAG_REPRODUCTOR_VOLUMEN_VALOR))
+        // S18: en móvil no existen botones de volumen; el gesto vertical de la
+        // mitad izquierda lo ajusta y el indicador aparece durante el gesto.
+        composeRule.esperarTagAusente(TAG_REPRODUCTOR_VOLUMEN_BAJAR)
+        composeRule.esperarTagAusente(TAG_REPRODUCTOR_VOLUMEN_SUBIR)
+        composeRule.esperarTagAusente(TAG_REPRODUCTOR_VOLUMEN_VALOR)
+
+        composeRule.onNodeWithTag(TAG_REPRODUCTOR).performTouchInput {
+            val x = width * 0.25f
+            swipe(
+                start = Offset(x, height * 0.25f),
+                end = Offset(x, height * 0.75f),
+                durationMillis = 300,
+            )
+        }
+        composeRule.esperarHasta { (composeRule.volumenMotorEn(viewModel) ?: 1f) < 1f }
+        val ajustado = composeRule.volumenMotorEn(viewModel) ?: 1f
 
         // El volumen vigente sobrevive al zapeo: la sesión nueva lo hereda.
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_SIGUIENTE).performClick()
         esperarCanal(ids.getValue("Canal B"))
         composeRule.esperarFase("Reproduciendo")
-        assertEquals(0.5f, composeRule.volumenMotorEn(viewModel))
+        composeRule.esperarHasta { composeRule.volumenMotorEn(viewModel) == ajustado }
+    }
 
+    @Test
+    fun elBrilloSeAjustaConGestoDerechoYSoloAfectaAlReproductor() {
+        sembrarTresCanales()
+        abrirPrimerCanal()
         composeRule.mostrarControlesConToque()
-        repeat(6) { composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLUMEN_BAJAR).performClick() }
-        composeRule.esperarHasta { composeRule.volumenMotorEn(viewModel) == 0.0f }
-        assertEquals("Volumen: 0%", composeRule.textoDeTag(TAG_REPRODUCTOR_VOLUMEN_VALOR))
-        // Límite inferior: otro paso no inventa un volumen negativo.
-        composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLUMEN_BAJAR).performClick()
-        assertEquals(0.0f, composeRule.volumenMotorEn(viewModel))
 
-        repeat(10) { composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLUMEN_SUBIR).performClick() }
-        composeRule.esperarHasta { composeRule.volumenMotorEn(viewModel) == 1.0f }
-        assertEquals("Volumen: 100%", composeRule.textoDeTag(TAG_REPRODUCTOR_VOLUMEN_VALOR))
-        // Límite superior: otro paso no se pasa de la escala de Media3.
-        composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLUMEN_SUBIR).performClick()
-        assertEquals(1.0f, composeRule.volumenMotorEn(viewModel))
+        composeRule.onNodeWithTag(TAG_REPRODUCTOR).performTouchInput {
+            val x = width * 0.75f
+            swipe(
+                start = Offset(x, height * 0.25f),
+                end = Offset(x, height * 0.75f),
+                durationMillis = 300,
+            )
+        }
+        composeRule.esperarTag(TAG_REPRODUCTOR_BRILLO)
+
+        composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLVER).performClick()
+        composeRule.esperarTag(PREFIJO_TAG_CANAL + 0)
+        composeRule.abrirReproductor()
+        composeRule.esperarFase("Reproduciendo")
+        composeRule.esperarTagAusente(TAG_REPRODUCTOR_BRILLO)
     }
 
     @Test

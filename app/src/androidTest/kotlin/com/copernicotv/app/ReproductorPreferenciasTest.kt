@@ -127,7 +127,7 @@ class ReproductorPreferenciasTest {
         )
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_ASPECTO).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.esperarHasta { resizeModeActual() == AspectRatioFrameLayout.RESIZE_MODE_FILL }
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLVER).performClick()
@@ -135,7 +135,7 @@ class ReproductorPreferenciasTest {
 
         composeRule.abrirReproductor()
         composeRule.mostrarControlesConToque()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.esperarHasta { resizeModeActual() == AspectRatioFrameLayout.RESIZE_MODE_FILL }
     }
 

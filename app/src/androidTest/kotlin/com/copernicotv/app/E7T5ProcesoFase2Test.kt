@@ -112,7 +112,7 @@ class E7T5ProcesoFase2Test {
         composeRule.esperarTag(TAG_REPRODUCTOR_AVANZAR)
         composeRule.esperarTag(TAG_REPRODUCTOR_ASPECTO)
         // El modo restaurado se ve también en el control al reaparecer (S44b).
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.esperarTag(TAG_REPRODUCTOR_AUDIO)
         composeRule.esperarTag(TAG_REPRODUCTOR_SUBTITULOS)
     }

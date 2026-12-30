@@ -76,6 +76,16 @@ internal fun ReglaPrincipal.textoDeTag(tag: String): String =
         ?.joinToString("") { it.text }
         .orEmpty()
 
+/** Descripción de contenido de la semántica con [tag], o vacía si no existe. */
+internal fun ReglaPrincipal.descripcionDeTag(tag: String): String =
+    onAllNodesWithTag(tag)
+        .fetchSemanticsNodes()
+        .firstOrNull()
+        ?.config
+        ?.getOrNull(SemanticsProperties.ContentDescription)
+        ?.joinToString("")
+        .orEmpty()
+
 /** Espera a que exista un nodo con [tag]. */
 internal fun ReglaPrincipal.esperarTag(
     tag: String,
@@ -99,6 +109,15 @@ internal fun ReglaPrincipal.esperarTexto(
     tiempoMs: Long = ESPERA_TEST_MS,
 ) {
     esperarHasta(tiempoMs) { textoDeTag(tag) == texto }
+}
+
+/** Espera a que el nodo con [tag] tenga exactamente la descripción [texto]. */
+internal fun ReglaPrincipal.esperarDescripcion(
+    tag: String,
+    texto: String,
+    tiempoMs: Long = ESPERA_TEST_MS,
+) {
+    esperarHasta(tiempoMs) { descripcionDeTag(tag) == texto }
 }
 
 /** Espera a una condición de UI y, si no llega, adjunta el árbol semántico. */

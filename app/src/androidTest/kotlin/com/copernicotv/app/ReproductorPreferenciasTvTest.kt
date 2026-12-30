@@ -95,13 +95,22 @@ class ReproductorPreferenciasTvTest {
 
         // La fila es play/pausa, −10 s, +10 s, aspecto y el control de la
         // preferencia (S17b); el foco recorre los cinco en orden.
-        pulsar(TAG_REPRODUCTOR_ALTERNAR, Key.DirectionRight)
+        // S18: fila central con saltos y play/pausa; debajo, los iconos de
+        // aspecto, pistas y el control de la preferencia (S17b). El foco
+        // recorre todos los controles.
+        pulsar(TAG_REPRODUCTOR_ALTERNAR, Key.DirectionLeft)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_RETROCEDER)
         pulsar(TAG_REPRODUCTOR_RETROCEDER, Key.DirectionRight)
+        composeRule.esperarFocoEn(TAG_REPRODUCTOR_ALTERNAR)
+        pulsar(TAG_REPRODUCTOR_ALTERNAR, Key.DirectionRight)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_AVANZAR)
-        pulsar(TAG_REPRODUCTOR_AVANZAR, Key.DirectionRight)
+        pulsar(TAG_REPRODUCTOR_AVANZAR, Key.DirectionDown)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_ASPECTO)
         pulsar(TAG_REPRODUCTOR_ASPECTO, Key.DirectionRight)
+        composeRule.esperarFocoEn(TAG_REPRODUCTOR_AUDIO)
+        pulsar(TAG_REPRODUCTOR_AUDIO, Key.DirectionRight)
+        composeRule.esperarFocoEn(TAG_REPRODUCTOR_SUBTITULOS)
+        pulsar(TAG_REPRODUCTOR_SUBTITULOS, Key.DirectionRight)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_SECUNDARIOS)
 
         pulsar(TAG_REPRODUCTOR_SECUNDARIOS, Key.DirectionCenter)
@@ -131,13 +140,11 @@ class ReproductorPreferenciasTvTest {
         pulsar(TAG_REPRODUCTOR_ALTERNAR, Key.DirectionCenter)
         composeRule.esperarFase("Pausado")
         pulsar(TAG_REPRODUCTOR_ALTERNAR, Key.DirectionRight)
-        composeRule.esperarFocoEn(TAG_REPRODUCTOR_RETROCEDER)
-        pulsar(TAG_REPRODUCTOR_RETROCEDER, Key.DirectionRight)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_AVANZAR)
-        pulsar(TAG_REPRODUCTOR_AVANZAR, Key.DirectionRight)
+        pulsar(TAG_REPRODUCTOR_AVANZAR, Key.DirectionDown)
         composeRule.esperarFocoEn(TAG_REPRODUCTOR_ASPECTO)
         pulsar(TAG_REPRODUCTOR_ASPECTO, Key.DirectionCenter)
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLVER).performClick()
         composeRule.esperarTag(PREFIJO_TAG_CANAL + 0)
@@ -145,7 +152,7 @@ class ReproductorPreferenciasTvTest {
         composeRule.abrirReproductor()
         composeRule.mostrarControlesConDpad()
         composeRule.esperarFase("Reproduciendo")
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.esperarHasta { resizeModeActual() == AspectRatioFrameLayout.RESIZE_MODE_FILL }
     }
 

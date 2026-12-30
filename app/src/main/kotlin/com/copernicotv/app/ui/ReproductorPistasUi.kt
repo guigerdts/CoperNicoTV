@@ -2,15 +2,14 @@ package com.copernicotv.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -71,7 +69,16 @@ internal class EnfoquesControles(
     val subtitulos: FocusRequester,
     val primeraOpcion: FocusRequester,
     val diagnostico: FocusRequester,
-)
+    val retroceder: FocusRequester = FocusRequester(),
+    val avanzar: FocusRequester = FocusRequester(),
+    val anterior: FocusRequester = FocusRequester(),
+    val siguiente: FocusRequester = FocusRequester(),
+    val aspecto: FocusRequester = FocusRequester(),
+    val secundarios: FocusRequester = FocusRequester(),
+) {
+    val volumenBajar: FocusRequester = FocusRequester()
+    val volumenSubir: FocusRequester = FocusRequester()
+}
 
 /** Panel abierto y sus dos transiciones; sobrevive a la recreación. */
 internal class EstadoPanelPistas(
@@ -144,63 +151,29 @@ internal fun AvisoPistas(pistas: EstadoPistas) {
 }
 
 /**
- * Fila con los selectores de audio y subtítulos.
- *
- * Solo aparece si el contenido publica pistas o si hay una preferencia guardada
- * que avisar: una ausencia total no inventa opciones (E6-T3).
+ * Indica si el contenido publica pistas de audio o una preferencia que avisar:
+ * una ausencia total no inventa selectores (E6-T3).
  */
+internal fun mostrarSelectorAudio(pistas: EstadoPistas): Boolean = pistas.audio.isNotEmpty() || pistas.avisoAudio
+
+/** Igual que [mostrarSelectorAudio] para los subtítulos. */
+internal fun mostrarSelectorSubtitulos(pistas: EstadoPistas): Boolean = pistas.subtitulos.isNotEmpty() || pistas.avisoSubtitulos
+
+/** Etiqueta hablada del selector de audio con la pista activa o automática. */
 @Composable
-internal fun FilaPistas(
-    pistas: EstadoPistas,
-    enfoques: EnfoquesControles,
-    alAbrirPanel: (TipoPista) -> Unit,
-) {
-    val mostrarAudio = pistas.audio.isNotEmpty() || pistas.avisoAudio
-    val mostrarSubtitulos = pistas.subtitulos.isNotEmpty() || pistas.avisoSubtitulos
-    if (!mostrarAudio && !mostrarSubtitulos) return
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (mostrarAudio) {
-            val texto =
-                stringResource(
-                    R.string.reproductor_audio_etiqueta,
-                    textoActivo(pistas.audio) ?: stringResource(R.string.reproductor_pista_automatica),
-                )
-            BotonControl(
-                etiqueta = stringResource(R.string.reproductor_selector_audio),
-                tag = TAG_REPRODUCTOR_AUDIO,
-                onClick = { alAbrirPanel(TipoPista.AUDIO) },
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .focusRequester(enfoques.audio),
-            ) {
-                Text(texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (mostrarSubtitulos) {
-            val texto =
-                stringResource(
-                    R.string.reproductor_subtitulos_etiqueta,
-                    textoActivo(pistas.subtitulos) ?: stringResource(R.string.reproductor_subtitulos_desactivados),
-                )
-            BotonControl(
-                etiqueta = stringResource(R.string.reproductor_selector_subtitulos),
-                tag = TAG_REPRODUCTOR_SUBTITULOS,
-                onClick = { alAbrirPanel(TipoPista.SUBTITULOS) },
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .focusRequester(enfoques.subtitulos),
-            ) {
-                Text(texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
+internal fun textoAudioActual(pistas: EstadoPistas): String =
+    stringResource(
+        R.string.reproductor_audio_etiqueta,
+        textoActivo(pistas.audio) ?: stringResource(R.string.reproductor_pista_automatica),
+    )
+
+/** Etiqueta hablada del selector de subtítulos con la pista activa o desactivados. */
+@Composable
+internal fun textoSubtitulosActual(pistas: EstadoPistas): String =
+    stringResource(
+        R.string.reproductor_subtitulos_etiqueta,
+        textoActivo(pistas.subtitulos) ?: stringResource(R.string.reproductor_subtitulos_desactivados),
+    )
 
 /** Opciones del panel de pistas, ya resueltas para presentación. */
 private data class OpcionPista(
@@ -407,58 +380,46 @@ internal fun BotonControl(
     seleccionado: Boolean = false,
     destacado: Boolean = false,
     modifier: Modifier = Modifier,
-    paddingHorizontal: Dp = 12.dp,
+    paddingHorizontal: Dp = 4.dp,
+    etiquetaAccion: String = etiqueta,
     contenido: @Composable () -> Unit,
 ) {
     var enfocado by remember { mutableStateOf(false) }
-    val forma = RoundedCornerShape(12.dp)
     val descripcionEstado = if (seleccionado) stringResource(R.string.reproductor_pista_seleccionada) else null
-    val fondo =
-        when {
-            destacado -> ColoresVideo.azul.copy(alpha = 0.85f)
-            seleccionado -> ColoresVideo.texto.copy(alpha = 0.18f)
-            else -> ColoresVideo.panel.copy(alpha = 0.78f)
-        }
-    val borde =
+    val color =
         when {
             enfocado -> ColoresVideo.azul
             destacado -> ColoresVideo.azul
-            else -> ColoresVideo.texto.copy(alpha = 0.28f)
+            else -> ColoresVideo.texto
         }
     Box(
         modifier =
             modifier
-                // DC-11: área táctil de fila de pista de al menos 48 dp.
-                .heightIn(min = 48.dp)
+                // S18: botón pequeño sin caja, con área táctil de 48 dp.
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag(tag)
                 .onFocusChanged { enfocado = it.isFocused }
                 .graphicsLayer {
-                    scaleX = if (enfocado) 1.05f else 1f
-                    scaleY = if (enfocado) 1.05f else 1f
-                    shadowElevation = if (enfocado) 10.dp.toPx() else 0f
-                    shape = forma
-                    clip = true
+                    scaleX = if (enfocado) 1.08f else 1f
+                    scaleY = if (enfocado) 1.08f else 1f
                 }
-                .clip(forma)
-                .background(fondo)
-                .border(
-                    width = if (enfocado) 2.dp else 1.dp,
-                    color = borde,
-                    shape = forma,
+                .clickable(
+                    enabled = habilitado,
+                    onClickLabel = etiquetaAccion,
+                    onClick = onClick,
                 )
-                .clickable(enabled = habilitado, onClick = onClick)
                 .semantics {
                     contentDescription = etiqueta
                     if (descripcionEstado != null) stateDescription = descripcionEstado
                 }
                 .alpha(if (habilitado) 1f else 0.45f)
-                .padding(horizontal = paddingHorizontal, vertical = 8.dp),
+                .padding(horizontal = paddingHorizontal, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Los controles viven sobre el video, fuera de cualquier `Surface`:
         // sin este color explícito, los textos heredan el negro por defecto de
         // `LocalContentColor` y los iconos quedan invisibles sobre el fondo oscuro.
-        CompositionLocalProvider(LocalContentColor provides ColoresVideo.texto) {
+        CompositionLocalProvider(LocalContentColor provides color) {
             contenido()
         }
     }

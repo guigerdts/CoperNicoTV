@@ -95,7 +95,7 @@ class ReproductorPistasTest {
 
         composeRule.onNodeWithTag(tagPistaAudio(1)).performClick()
 
-        composeRule.esperarTexto(TAG_REPRODUCTOR_AUDIO, "Audio: $etiquetaIngles")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_AUDIO, "Audio: $etiquetaIngles")
         assertSame("Cambiar de audio recreó la sesión Media3", sesion, viewModel.sesionActual())
         assertFalse("Cambiar de audio liberó la sesión Media3", sesion.estaLiberada())
         // `guardarPreferencias` persiste en `viewModelScope.launch`: la etiqueta
@@ -129,14 +129,14 @@ class ReproductorPistasTest {
             etiquetaEspanol.isNotBlank(),
         )
         composeRule.onNodeWithTag(tagPistaSubtitulos(0)).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: $etiquetaEspanol")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: $etiquetaEspanol")
 
         composeRule.mostrarControlesConToque()
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_SUBTITULOS).performClick()
         composeRule.esperarTag(TAG_REPRODUCTOR_SUBTITULOS_DESACTIVADOS)
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_SUBTITULOS_DESACTIVADOS).performClick()
 
-        composeRule.esperarTexto(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Desactivados")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_SUBTITULOS, "Subtítulos: Desactivados")
         // Misma carrera que en audio: la UI se actualiza antes de que termine
         // la escritura en DataStore.
         composeRule.esperarHasta {
@@ -188,10 +188,10 @@ class ReproductorPistasTest {
             "El aviso no nombra la preferencia ausente: ${composeRule.textoDeTag(TAG_REPRODUCTOR_AVISO_PISTAS)}",
             composeRule.textoDeTag(TAG_REPRODUCTOR_AVISO_PISTAS).contains("Inglés"),
         )
-        composeRule.esperarTexto(TAG_REPRODUCTOR_AUDIO, "Audio: Español")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_AUDIO, "Audio: Español")
         assertTrue(
             "El disparador de audio no muestra ninguna pista activa",
-            composeRule.textoDeTag(TAG_REPRODUCTOR_AUDIO).startsWith("Audio: "),
+            composeRule.descripcionDeTag(TAG_REPRODUCTOR_AUDIO).startsWith("Audio: "),
         )
 
         composeRule.mostrarControlesConToque()
@@ -218,8 +218,8 @@ class ReproductorPistasTest {
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_AUDIO).performClick()
         composeRule.esperarTag(tagPistaAudio(1))
         composeRule.onNodeWithTag(tagPistaAudio(1)).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_AUDIO, "Audio: Inglés")
-        val textoEsperado = composeRule.textoDeTag(TAG_REPRODUCTOR_AUDIO)
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_AUDIO, "Audio: Inglés")
+        val textoEsperado = composeRule.descripcionDeTag(TAG_REPRODUCTOR_AUDIO)
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_VOLVER).performClick()
         composeRule.esperarTag(PREFIJO_TAG_CANAL + 0)
@@ -229,7 +229,7 @@ class ReproductorPistasTest {
         composeRule.esperarTag(TAG_REPRODUCTOR_AUDIO)
 
         composeRule.mostrarControlesConToque()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_AUDIO, textoEsperado)
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_AUDIO, textoEsperado)
     }
 
     private fun abrir(ruta: String) {

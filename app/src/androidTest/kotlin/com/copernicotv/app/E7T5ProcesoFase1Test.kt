@@ -69,7 +69,7 @@ class E7T5ProcesoFase1Test {
         composeRule.esperarFase("Reproduciendo")
 
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_ASPECTO).performClick()
-        composeRule.esperarTexto(TAG_REPRODUCTOR_ASPECTO, "Rellenar")
+        composeRule.esperarDescripcion(TAG_REPRODUCTOR_ASPECTO, "Aspecto: Rellenar")
         composeRule.onNodeWithTag(TAG_REPRODUCTOR_SECUNDARIOS).performClick()
         composeRule.esperarTagAusente(TAG_REPRODUCTOR_RETROCEDER)
         composeRule.esperarTagAusente(TAG_REPRODUCTOR_AVANZAR)

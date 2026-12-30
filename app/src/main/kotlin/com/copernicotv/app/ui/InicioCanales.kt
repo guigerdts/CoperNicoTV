@@ -74,11 +74,18 @@ import com.copernicotv.app.data.CanalBusqueda
 import com.copernicotv.app.data.CriteriosBusqueda
 import com.copernicotv.app.data.HistorialResumen
 import com.copernicotv.app.data.ListaResumen
+import com.copernicotv.app.data.ProgresoVista
 import com.copernicotv.core.orden.ModoOrden
 import kotlinx.coroutines.delay
 
 /** Etiqueta del botón «⋯» de acciones de una tarjeta (S5). */
 const val PREFIJO_TAG_MAS_ACCIONES = "mas-acciones-"
+
+/** Etiqueta de la barra de avance de una tarjeta (S19). */
+const val PREFIJO_TAG_PROGRESO = "progreso-"
+
+/** Etiqueta de la marca «Visto» de una tarjeta (S19). */
+const val PREFIJO_TAG_VISTO = "visto-"
 
 /** Intervalo de refresco del reloj de las tarjetas (S5). */
 private const val INTERVALO_RELOJ_TARJETAS_MS = 30_000L
@@ -129,6 +136,7 @@ internal fun InicioCanales(
     recientes: List<HistorialResumen>,
     resultados: LazyPagingItems<CanalBusqueda>,
     esTv: Boolean,
+    progresos: Map<Long, ProgresoVista> = emptyMap(),
     logoSolicitado: suspend (Long) -> ByteArray?,
     canalEnFoco: Long?,
     estadoCuadricula: LazyGridState,
@@ -166,6 +174,7 @@ internal fun InicioCanales(
                 hayFiltros = hayFiltrosActivos(criterios),
                 columnas = columnasTarjetas(esTv, anchoVentana),
                 esTv = esTv,
+                progresos = progresos,
                 logoSolicitado = logoSolicitado,
                 ahoraMs = ahoraMs,
                 canalEnFoco = canalEnFoco,
@@ -251,6 +260,7 @@ private fun ResultadosTarjetas(
     hayFiltros: Boolean,
     columnas: Int,
     esTv: Boolean,
+    progresos: Map<Long, ProgresoVista>,
     logoSolicitado: suspend (Long) -> ByteArray?,
     ahoraMs: Long,
     canalEnFoco: Long?,
@@ -315,6 +325,7 @@ private fun ResultadosTarjetas(
                 resultados = resultados,
                 columnas = columnas,
                 esTv = esTv,
+                progresos = progresos,
                 logoSolicitado = logoSolicitado,
                 ahoraMs = ahoraMs,
                 canalEnFoco = canalEnFoco,
@@ -334,6 +345,7 @@ private fun CuadriculaTarjetas(
     resultados: LazyPagingItems<CanalBusqueda>,
     columnas: Int,
     esTv: Boolean,
+    progresos: Map<Long, ProgresoVista>,
     logoSolicitado: suspend (Long) -> ByteArray?,
     ahoraMs: Long,
     canalEnFoco: Long?,
@@ -378,6 +390,7 @@ private fun CuadriculaTarjetas(
                         indice = fila.indice,
                         logoSolicitado = logoSolicitado,
                         focoSolicitado = canalEnFoco == actual.id,
+                        progreso = progresos[actual.id],
                         onReproducir = { onReproducir(actual) },
                         onAcciones = { onAcciones(actual) },
                     )
@@ -389,6 +402,7 @@ private fun CuadriculaTarjetas(
                         logoSolicitado = logoSolicitado,
                         ahoraMs = ahoraMs,
                         focoSolicitado = canalEnFoco == actual.id,
+                        progreso = progresos[actual.id],
                         onReproducir = { onReproducir(actual) },
                         onAcciones = { onAcciones(actual) },
                     )
@@ -464,6 +478,7 @@ internal fun TarjetaCanal(
     focoSolicitado: Boolean,
     onReproducir: () -> Unit,
     onAcciones: () -> Unit,
+    progreso: ProgresoVista? = null,
 ) {
     val colores = CoperNicoTema.colores
     val forma = RoundedCornerShape(14.dp)
@@ -532,12 +547,7 @@ internal fun TarjetaCanal(
                     .padding(start = 10.dp, top = 10.dp, end = 52.dp, bottom = 10.dp)
                     .testTag(PREFIJO_TAG_CANAL + indice)
                     .semantics(mergeDescendants = true) {
-                        contentDescription =
-                            if (canal.esFavorito) {
-                                "$nombre, favorito"
-                            } else {
-                                nombre
-                            }
+                        contentDescription = descripcionTarjeta(nombre, canal.esFavorito, progreso)
                         onClick(label = null) {
                             onReproducir()
                             true
@@ -590,6 +600,7 @@ internal fun TarjetaCanal(
                     trackColor = colores.superficieVariante,
                 )
             }
+            MarcaProgreso(progreso = progreso, indice = indice)
         }
         IconButton(
             onClick = onAcciones,
@@ -623,6 +634,7 @@ internal fun TarjetaCanalPoster(
     focoSolicitado: Boolean,
     onReproducir: () -> Unit,
     onAcciones: () -> Unit,
+    progreso: ProgresoVista? = null,
 ) {
     val colores = CoperNicoTema.colores
     val forma = RoundedCornerShape(14.dp)
@@ -687,12 +699,7 @@ internal fun TarjetaCanalPoster(
                     }
                     .testTag(PREFIJO_TAG_CANAL + indice)
                     .semantics(mergeDescendants = true) {
-                        contentDescription =
-                            if (canal.esFavorito) {
-                                "$nombre, favorito"
-                            } else {
-                                nombre
-                            }
+                        contentDescription = descripcionTarjeta(nombre, canal.esFavorito, progreso)
                         onClick(label = null) {
                             onReproducir()
                             true
@@ -708,6 +715,11 @@ internal fun TarjetaCanalPoster(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+            MarcaProgreso(
+                progreso = progreso,
+                indice = indice,
+                modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
             )
         }
         IconButton(
@@ -727,6 +739,53 @@ internal fun TarjetaCanalPoster(
                 tint = colores.textoSecundario,
             )
         }
+    }
+}
+
+/** Semántica de la tarjeta: nombre, favorito y visto (S19). */
+private fun descripcionTarjeta(
+    nombre: String,
+    esFavorito: Boolean,
+    progreso: ProgresoVista?,
+): String =
+    when {
+        progreso?.visto == true && esFavorito -> "$nombre, favorito, visto"
+        progreso?.visto == true -> "$nombre, visto"
+        esFavorito -> "$nombre, favorito"
+        else -> nombre
+    }
+
+/**
+ * Progreso de reproducción en la tarjeta (S19): barra roja si quedó a medias
+ * y marca «Visto» cuando alcanzó el 90 %.
+ */
+@Composable
+private fun MarcaProgreso(
+    progreso: ProgresoVista?,
+    indice: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (progreso == null) return
+    val colores = CoperNicoTema.colores
+    if (progreso.visto) {
+        Text(
+            text = stringResource(R.string.catalogo_visto),
+            style = MaterialTheme.typography.labelSmall,
+            color = colores.azul,
+            fontWeight = FontWeight.SemiBold,
+            modifier = modifier.testTag(PREFIJO_TAG_VISTO + indice),
+        )
+    } else if (progreso.esParcial) {
+        LinearProgressIndicator(
+            progress = { progreso.fraccion },
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .testTag(PREFIJO_TAG_PROGRESO + indice),
+            color = colores.rojo,
+            trackColor = colores.superficieVariante,
+        )
     }
 }
 

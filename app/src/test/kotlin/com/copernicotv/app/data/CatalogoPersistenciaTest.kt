@@ -116,6 +116,7 @@ class CatalogoPersistenciaTest {
                     PerfilRepositorio(db.perfilDao(), db.listaDao(), CaseFolderCompleto),
                     HistorialRepositorio(db),
                     ProgramadorSinTrabajo,
+                    ProgresoRepositorio(db),
                 )
             val estado = withTimeout(TIEMPO_ESPERA) { viewModel.estado.first { it.canales.size == 3 } }
 

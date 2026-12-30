@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -76,6 +77,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.copernicotv.app.R
+import com.copernicotv.app.data.CapituloSiguiente
 import com.copernicotv.app.player.DiagnosticoReproductor
 import com.copernicotv.app.player.EstadoPistas
 import com.copernicotv.app.player.EstadoReproductor
@@ -91,6 +93,19 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** S19: diálogo de reanudación y sus acciones. */
+const val TAG_REPRODUCTOR_REANUDAR = "reproductor-reanudar"
+const val TAG_REPRODUCTOR_REANUDAR_CONTINUAR = "reproductor-reanudar-continuar"
+const val TAG_REPRODUCTOR_REANUDAR_INICIO = "reproductor-reanudar-inicio"
+
+/** S19: banner del siguiente capítulo y sus acciones. */
+const val TAG_REPRODUCTOR_SIGUIENTE_CAPITULO = "reproductor-siguiente-capitulo"
+const val TAG_REPRODUCTOR_SIGUIENTE_CAPITULO_VER = "reproductor-siguiente-capitulo-ver"
+const val TAG_REPRODUCTOR_SIGUIENTE_CAPITULO_NO = "reproductor-siguiente-capitulo-no"
+
+/** S19: contador de capítulos vistos en la barra superior. */
+const val TAG_REPRODUCTOR_CAPITULOS_VISTOS = "reproductor-capitulos-vistos"
 
 /** Etiqueta de la superficie de reproducción (E6-T1). */
 const val TAG_REPRODUCTOR = "reproductor"
@@ -250,6 +265,9 @@ fun ReproductorScreen(
     val zapeo by viewModel.zapeo.collectAsStateWithLifecycle()
     val solicitudSuperficie by viewModel.solicitudSuperficie.collectAsStateWithLifecycle()
     val favorito by viewModel.esFavorito.collectAsStateWithLifecycle()
+    val reanudacion by viewModel.reanudacion.collectAsStateWithLifecycle()
+    val siguienteCapitulo by viewModel.siguienteCapitulo.collectAsStateWithLifecycle()
+    val capitulosVistos by viewModel.capitulosVistos.collectAsStateWithLifecycle()
     val salir = {
         viewModel.cerrar()
         onVolver()
@@ -308,6 +326,7 @@ fun ReproductorScreen(
                         diagnostico = diagnostico,
                         primarios = primarios,
                         favorito = favorito,
+                        capitulosVistos = capitulosVistos,
                         motor = viewModel.motor,
                         solicitudSuperficie = solicitudSuperficie,
                         modos =
@@ -330,11 +349,130 @@ fun ReproductorScreen(
                             ),
                     )
             }
+            reanudacion?.let { posicion ->
+                DialogoReanudar(
+                    posicionMs = posicion,
+                    alContinuar = viewModel::continuarDesdeGuardado,
+                    alEmpezarDeCero = viewModel::empezarDesdeInicio,
+                )
+            }
+            siguienteCapitulo?.let { siguiente ->
+                BannerSiguienteCapitulo(
+                    siguiente = siguiente,
+                    alVer = viewModel::reproducirSiguienteCapitulo,
+                    alDescartar = viewModel::descartarSiguienteCapitulo,
+                )
+            }
         }
     }
 }
 
-@Suppress("LongMethod")
+/** S19: oferta de reanudar al volver a un contenido que quedó a medias. */
+@Composable
+private fun DialogoReanudar(
+    posicionMs: Long,
+    alContinuar: () -> Unit,
+    alEmpezarDeCero: () -> Unit,
+) {
+    val enfoqueContinuar = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { enfoqueContinuar.requestFocus() } }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(ColoresVideo.velo.copy(alpha = 0.72f))
+                .testTag(TAG_REPRODUCTOR_REANUDAR),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = ColoresVideo.superficie,
+            contentColor = ColoresVideo.texto,
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.reproductor_continuar_titulo),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ColoresVideo.texto,
+                )
+                Button(
+                    onClick = alContinuar,
+                    modifier =
+                        Modifier
+                            .focusRequester(enfoqueContinuar)
+                            .testTag(TAG_REPRODUCTOR_REANUDAR_CONTINUAR),
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.reproductor_continuar_desde,
+                                formatearTiempo(posicionMs),
+                            ),
+                    )
+                }
+                TextButton(
+                    onClick = alEmpezarDeCero,
+                    modifier = Modifier.testTag(TAG_REPRODUCTOR_REANUDAR_INICIO),
+                ) {
+                    Text(text = stringResource(R.string.reproductor_desde_inicio))
+                }
+            }
+        }
+    }
+}
+
+/** S19: banner no bloqueante con el siguiente capítulo al alcanzar el 90 %. */
+@Composable
+private fun BannerSiguienteCapitulo(
+    siguiente: CapituloSiguiente,
+    alVer: () -> Unit,
+    alDescartar: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Surface(
+            color = ColoresVideo.superficie,
+            contentColor = ColoresVideo.texto,
+            shape = MaterialTheme.shapes.medium,
+            modifier =
+                Modifier
+                    .padding(bottom = 96.dp, start = 16.dp, end = 16.dp)
+                    .testTag(TAG_REPRODUCTOR_SIGUIENTE_CAPITULO),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.reproductor_siguiente_capitulo_oferta, siguiente.nombre),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ColoresVideo.texto,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Button(
+                    onClick = alVer,
+                    modifier = Modifier.testTag(TAG_REPRODUCTOR_SIGUIENTE_CAPITULO_VER),
+                ) {
+                    Text(text = stringResource(R.string.reproductor_siguiente_capitulo_ver))
+                }
+                TextButton(
+                    onClick = alDescartar,
+                    modifier = Modifier.testTag(TAG_REPRODUCTOR_SIGUIENTE_CAPITULO_NO),
+                ) {
+                    Text(text = stringResource(R.string.reproductor_siguiente_capitulo_ahora_no))
+                }
+            }
+        }
+    }
+}
+
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun SuperficieReproductor(
     datos: ReproductorUiState.Listo,
@@ -343,6 +481,7 @@ private fun SuperficieReproductor(
     diagnostico: DiagnosticoReproductor,
     primarios: PrimariosZapeo,
     favorito: Boolean,
+    capitulosVistos: Int?,
     navegar: NavegacionReproductor,
     motor: ExoPlayer?,
     solicitudSuperficie: Int,
@@ -518,6 +657,7 @@ private fun SuperficieReproductor(
                 pistas = pistas,
                 primarios = primarios,
                 favorito = favorito,
+                capitulosVistos = capitulosVistos,
                 panelPistas = panelPistas,
                 enfoques = enfoques,
                 acciones = acciones,
@@ -684,6 +824,7 @@ private fun BoxScope.Controles(
     pistas: EstadoPistas,
     primarios: PrimariosZapeo,
     favorito: Boolean,
+    capitulosVistos: Int?,
     panelPistas: EstadoPanelPistas,
     enfoques: EnfoquesControles,
     acciones: AccionesReproductor,
@@ -700,6 +841,7 @@ private fun BoxScope.Controles(
             datos = datos,
             fase = fase,
             favorito = favorito,
+            capitulosVistos = capitulosVistos,
             alSalir = acciones.alSalir,
             alAlternarFavorito = acciones.alAlternarFavorito,
             alAbrirDiagnostico = acciones.alAbrirDiagnostico,
@@ -726,6 +868,7 @@ private fun BoxScope.BarraSuperior(
     datos: ReproductorUiState.Listo,
     fase: EstadoReproductor,
     favorito: Boolean,
+    capitulosVistos: Int?,
     alSalir: () -> Unit,
     alAlternarFavorito: () -> Unit,
     alAbrirDiagnostico: () -> Unit,
@@ -755,6 +898,7 @@ private fun BoxScope.BarraSuperior(
             DatosBarraSuperior(
                 datos = datos,
                 fase = fase,
+                capitulosVistos = capitulosVistos,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
             BotonControl(

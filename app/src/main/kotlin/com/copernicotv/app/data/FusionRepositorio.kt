@@ -53,6 +53,29 @@ sealed interface HistorialFusion {
 }
 
 /**
+ * Progreso de reproducción que la fusión consolida sin pérdida (S19).
+ *
+ * Si ambas filas tienen progreso se conserva la actualización más reciente:
+ * es la posición que el usuario dejó al final.
+ */
+sealed interface ProgresoFusion {
+    data object SinFilas : ProgresoFusion
+
+    data class SoloSuperviviente(
+        val actualizadoEn: Instant,
+    ) : ProgresoFusion
+
+    data class SoloPerdedora(
+        val actualizadoEn: Instant,
+    ) : ProgresoFusion
+
+    data class Ambas(
+        val actualizadoEn: Instant,
+        val origen: LadoFusion,
+    ) : ProgresoFusion
+}
+
+/**
  * Plan de fusión calculado antes de confirmar.
  *
  * Enumera los conflictos con pérdida (que exigen decisión) y los duplicados sin
@@ -66,6 +89,7 @@ data class PlanFusion(
     val favoritoDuplicado: Boolean,
     val ocultacion: ConflictoOcultacion?,
     val historial: HistorialFusion,
+    val progreso: ProgresoFusion,
     val asociaciones: List<ConflictoAsociacion>,
     val colecciones: List<ConflictoColeccion>,
     val coleccionesDuplicadas: List<Long>,
@@ -233,6 +257,7 @@ class FusionRepositorio
                         db.favoritoDao().porCanal(par.perdedora.id) != null,
                 ocultacion = conflictoOcultacion(par.superviviente.id, par.perdedora.id),
                 historial = planHistorial(par.superviviente.id, par.perdedora.id),
+                progreso = planProgreso(par.superviviente.id, par.perdedora.id),
                 asociaciones = conflictosAsociacion(par.superviviente.id, par.perdedora.id),
                 colecciones = colecciones.conflictos,
                 coleccionesDuplicadas = colecciones.duplicadas,
@@ -269,6 +294,29 @@ class FusionRepositorio
                 HistorialFusion.Ambas(superviviente.fecha, LadoFusion.SUPERVIVIENTE)
             } else {
                 HistorialFusion.Ambas(perdedora.fecha, LadoFusion.PERDEDORA)
+            }
+        }
+
+        private suspend fun planProgreso(
+            supervivienteId: Long,
+            perdedoraId: Long,
+        ): ProgresoFusion {
+            val superviviente = db.progresoDao().porCanal(supervivienteId)
+            val perdedora = db.progresoDao().porCanal(perdedoraId)
+            if (superviviente == null) {
+                return if (perdedora == null) {
+                    ProgresoFusion.SinFilas
+                } else {
+                    ProgresoFusion.SoloPerdedora(perdedora.actualizadoEn)
+                }
+            }
+            if (perdedora == null) {
+                return ProgresoFusion.SoloSuperviviente(superviviente.actualizadoEn)
+            }
+            return if (superviviente.actualizadoEn >= perdedora.actualizadoEn) {
+                ProgresoFusion.Ambas(superviviente.actualizadoEn, LadoFusion.SUPERVIVIENTE)
+            } else {
+                ProgresoFusion.Ambas(perdedora.actualizadoEn, LadoFusion.PERDEDORA)
             }
         }
 
@@ -358,6 +406,7 @@ class FusionRepositorio
             aplicarFavorito(plan, contadores)
             aplicarOcultacion(plan, decisiones, contadores)
             val fechaHistorial = aplicarHistorial(plan, contadores)
+            aplicarProgreso(plan, contadores)
             aplicarColecciones(plan, decisiones, contadores)
             aplicarAsociaciones(plan, decisiones, contadores)
             aplicarApariencias(plan, contadores)
@@ -437,6 +486,27 @@ class FusionRepositorio
             db.historialDao().eliminarPorCanal(plan.perdedoraId)
             contadores.duplicados += 1
             return maxima
+        }
+
+        private suspend fun aplicarProgreso(
+            plan: PlanFusion,
+            contadores: Contadores,
+        ) {
+            val superviviente = db.progresoDao().porCanal(plan.supervivienteId)
+            val perdedora = db.progresoDao().porCanal(plan.perdedoraId)
+            if (perdedora == null) return
+            if (superviviente == null) {
+                db.progresoDao().moverCanal(plan.perdedoraId, plan.supervivienteId)
+                contadores.trasladadas += 1
+                return
+            }
+            if (perdedora.actualizadoEn > superviviente.actualizadoEn) {
+                db.progresoDao().eliminarPorCanal(plan.supervivienteId)
+                db.progresoDao().moverCanal(plan.perdedoraId, plan.supervivienteId)
+            } else {
+                db.progresoDao().eliminarPorCanal(plan.perdedoraId)
+            }
+            contadores.duplicados += 1
         }
 
         private suspend fun aplicarColecciones(

@@ -30,6 +30,7 @@ import com.copernicotv.app.data.db.dao.OcultacionCanalDao
 import com.copernicotv.app.data.db.dao.OcultacionGrupoDao
 import com.copernicotv.app.data.db.dao.PerfilDao
 import com.copernicotv.app.data.db.dao.ProgramaDao
+import com.copernicotv.app.data.db.dao.ProgresoReproduccionDao
 import com.copernicotv.app.data.db.dao.ReconstruccionHmacDao
 import com.copernicotv.app.data.db.entities.AparienciaClavePendienteEntity
 import com.copernicotv.app.data.db.entities.AparienciaEntity
@@ -59,22 +60,19 @@ import com.copernicotv.app.data.db.entities.OcultacionGrupoEntity
 import com.copernicotv.app.data.db.entities.PerfilEntity
 import com.copernicotv.app.data.db.entities.PerfilListaEntity
 import com.copernicotv.app.data.db.entities.ProgramaEntity
+import com.copernicotv.app.data.db.entities.ProgresoReproduccionEntity
 import com.copernicotv.app.data.db.entities.SesionDiagnosticoEntity
 
 /**
- * Room v5. Contiene las 28 tablas de §6.3.1 y del diagnóstico persistente de
- * reproducción, más `Conexion` (gestión de conexiones IPTV).
+ * Room v6. Contiene las 29 tablas de la v5, más `ProgresoReproduccion` para
+ * guardar la posición de películas y episodios (S19).
  *
- * Cambios de la v5, todos aditivos:
- * - Tabla `Conexion`: perfiles Xtream Codes y M3U/M3U8 con secretos cifrados.
- * - `FuenteGuia`: origen, estado, conexión administradora, última actualización
- *   y último error.
- * - `Programa`: subtítulo, categoría, `episode-num` e idioma.
- *
- * Ninguna fila existente se altera ni se pierde.
+ * Cambios de la v6, aditivos: solo se crea `ProgresoReproduccion` con su
+ * índice por `serieClave` y la FK en cascada a `Canal`. Ninguna fila existente
+ * se altera ni se pierde.
  */
 @Database(
-    version = 5,
+    version = 6,
     exportSchema = true,
     entities = [
         FuenteEntity::class,
@@ -106,6 +104,7 @@ import com.copernicotv.app.data.db.entities.SesionDiagnosticoEntity
         SesionDiagnosticoEntity::class,
         EventoDiagnosticoEntity::class,
         ConexionEntity::class,
+        ProgresoReproduccionEntity::class,
     ],
 )
 @TypeConverters(Converters::class)
@@ -165,6 +164,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun indicadoresFuenteDao(): IndicadoresFuenteDao
 
     abstract fun conexionDao(): ConexionDao
+
+    abstract fun progresoDao(): ProgresoReproduccionDao
 
     companion object {
         const val NOMBRE = "copernicotv.db"

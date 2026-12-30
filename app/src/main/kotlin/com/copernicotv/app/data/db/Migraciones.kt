@@ -14,6 +14,37 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 object Migraciones {
     /**
+     * La v6 añade `ProgresoReproduccion` (S19): posición, duración y marca de
+     * visto de cada Canal bajo demanda, con la clave de serie y el capítulo
+     * derivados del nombre. Solo crea la tabla y su índice; ninguna fila
+     * existente se altera ni se pierde. La FK en cascada retira el progreso
+     * cuando el Canal se elimina de verdad.
+     */
+    val MIGRACION_5_6: Migration =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ProgresoReproduccion` (" +
+                        "`canalId` INTEGER NOT NULL, " +
+                        "`posicionMs` INTEGER NOT NULL, " +
+                        "`duracionMs` INTEGER NOT NULL, " +
+                        "`visto` INTEGER NOT NULL, " +
+                        "`serieClave` TEXT, " +
+                        "`temporada` INTEGER, " +
+                        "`episodio` INTEGER, " +
+                        "`actualizadoEn` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`canalId`), " +
+                        "FOREIGN KEY(`canalId`) REFERENCES `Canal`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ProgresoReproduccion_serieClave` " +
+                        "ON `ProgresoReproduccion` (`serieClave`)",
+                )
+            }
+        }
+
+    /**
      * La v5 añade la gestión de conexiones IPTV y completa la guía:
      *
      * - Tabla `Conexion` con perfiles Xtream Codes y M3U/M3U8. Los secretos

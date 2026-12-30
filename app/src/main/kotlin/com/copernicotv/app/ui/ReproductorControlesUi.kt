@@ -85,6 +85,7 @@ internal fun DatosBarraSuperior(
     datos: ReproductorUiState.Listo,
     fase: EstadoReproductor,
     modifier: Modifier = Modifier,
+    capitulosVistos: Int? = null,
 ) {
     Column(
         modifier = modifier,
@@ -103,6 +104,14 @@ internal fun DatosBarraSuperior(
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.testTag(TAG_REPRODUCTOR_FASE),
         )
+        capitulosVistos?.let { cantidad ->
+            Text(
+                text = stringResource(R.string.reproductor_capitulos_vistos, cantidad),
+                color = ColoresVideo.textoSecundario,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag(TAG_REPRODUCTOR_CAPITULOS_VISTOS),
+            )
+        }
         datos.programaActual?.let { programa ->
             Text(
                 text =

@@ -23,6 +23,8 @@ import com.copernicotv.app.data.ListaResumen
 import com.copernicotv.app.data.PerfilRepositorio
 import com.copernicotv.app.data.PerfilResumen
 import com.copernicotv.app.data.PreferenciasOrden
+import com.copernicotv.app.data.ProgresoRepositorio
+import com.copernicotv.app.data.ProgresoVista
 import com.copernicotv.app.data.ResultadoAccion
 import com.copernicotv.app.data.ResumenActualizacion
 import com.copernicotv.app.data.ResumenImportacion
@@ -112,6 +114,7 @@ class CatalogoViewModel
         private val perfilesRepositorio: PerfilRepositorio,
         private val historialRepositorio: HistorialRepositorio,
         private val programador: ProgramadorActualizaciones,
+        private val progresoRepositorio: ProgresoRepositorio,
     ) : ViewModel() {
         private val _estado = MutableStateFlow(CatalogoUiState())
         val estado: StateFlow<CatalogoUiState> = _estado.asStateFlow()
@@ -122,6 +125,20 @@ class CatalogoViewModel
 
         private val _criterios = MutableStateFlow(CriteriosBusqueda())
         val criterios: StateFlow<CriteriosBusqueda> = _criterios.asStateFlow()
+
+        /**
+         * Progreso de reproducción por Canal para pintar avance y visto en las
+         * tarjetas (S19). Se observa la tabla entera: un mapa pequeño frente a
+         * las 130.000 filas del catálogo.
+         */
+        val progresos: StateFlow<Map<Long, ProgresoVista>> =
+            progresoRepositorio
+                .observarTodo()
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(TIEMPO_SIN_SUSCRIPTORES),
+                    initialValue = emptyMap(),
+                )
 
         val listas: StateFlow<List<ListaResumen>> =
             crud

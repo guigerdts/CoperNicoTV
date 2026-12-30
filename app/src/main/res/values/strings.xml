@@ -272,6 +272,15 @@
     <string name="reproductor_aspecto_estado">Aspecto: %1$s</string>
     <string name="reproductor_gesto_volumen">Volumen %1$d%%</string>
     <string name="reproductor_gesto_brillo">Brillo %1$d%%</string>
+    <string name="reproductor_continuar_titulo">Continuar viendo</string>
+    <string name="reproductor_continuar_desde">Continuar desde %1$s</string>
+    <string name="reproductor_desde_inicio">Desde el inicio</string>
+    <string name="reproductor_siguiente_capitulo">Siguiente capítulo</string>
+    <string name="reproductor_siguiente_capitulo_oferta">Siguiente: %1$s</string>
+    <string name="reproductor_siguiente_capitulo_ver">Ver siguiente</string>
+    <string name="reproductor_siguiente_capitulo_ahora_no">Ahora no</string>
+    <string name="reproductor_capitulos_vistos">Capítulos vistos: %1$d</string>
+    <string name="catalogo_visto">Visto</string>
 
     <!-- Sistema OTA de la app (canal propio, separado de las listas). -->
     <string name="ota_canal_nombre">Actualizaciones de la app</string>

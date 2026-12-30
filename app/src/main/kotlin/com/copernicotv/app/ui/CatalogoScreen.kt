@@ -54,6 +54,7 @@ import com.copernicotv.app.data.GrupoOpcion
 import com.copernicotv.app.data.HistorialResumen
 import com.copernicotv.app.data.ListaResumen
 import com.copernicotv.app.data.PerfilResumen
+import com.copernicotv.app.data.ProgresoVista
 import com.copernicotv.core.orden.ModoOrden
 import com.copernicotv.core.tema.TemaUi
 
@@ -394,6 +395,7 @@ fun CatalogoScreen(
     recientes: List<HistorialResumen>,
     resultados: LazyPagingItems<CanalBusqueda>,
     tema: TemaUi,
+    progresos: Map<Long, ProgresoVista> = emptyMap(),
     acciones: CatalogoAcciones,
     pestana: PestanaInicio = PestanaInicio.CANALES,
     esTv: Boolean = false,
@@ -432,6 +434,7 @@ fun CatalogoScreen(
                 opciones = opciones,
                 listaActiva = listaActiva,
                 recientes = recientes,
+                progresos = progresos,
                 resultados = resultados,
                 esTv = esTv,
                 logoSolicitado = logoSolicitado,

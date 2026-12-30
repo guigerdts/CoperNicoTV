@@ -224,6 +224,7 @@ private fun PantallaInicio(
     val perfilSeleccionadoId by viewModel.perfilSeleccionadoId.collectAsStateWithLifecycle()
     val listasDePerfil by viewModel.listasDePerfil.collectAsStateWithLifecycle()
     val recientes by viewModel.recientes.collectAsStateWithLifecycle()
+    val progresos by viewModel.progresos.collectAsStateWithLifecycle()
     val resultados = viewModel.resultados.collectAsLazyPagingItems()
     val esTv = recordarEsTv()
     LaunchedEffect(pestana) {
@@ -267,6 +268,7 @@ private fun PantallaInicio(
                         listas = listasDePerfil,
                     ),
                 recientes = recientes,
+                progresos = progresos,
                 resultados = resultados,
                 tema = tema,
                 acciones = acciones,

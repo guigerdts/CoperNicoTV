@@ -38,6 +38,7 @@ import com.copernicotv.app.data.db.dao.ObservacionPendienteDao
 import com.copernicotv.app.data.db.dao.OcultacionCanalDao
 import com.copernicotv.app.data.db.dao.OcultacionGrupoDao
 import com.copernicotv.app.data.db.dao.PerfilDao
+import com.copernicotv.app.data.db.dao.ProgresoReproduccionDao
 import com.copernicotv.app.data.db.dao.ReconstruccionHmacDao
 import com.copernicotv.app.data.descargarLogoHttp
 import com.copernicotv.app.data.descifrarUrlLogo
@@ -72,6 +73,7 @@ object AppModule {
                 Migraciones.MIGRACION_2_3,
                 Migraciones.MIGRACION_3_4,
                 Migraciones.MIGRACION_4_5,
+                Migraciones.MIGRACION_5_6,
             )
             .addCallback(SembrarEstadoIndiceHmac.callback())
             .build()
@@ -114,6 +116,9 @@ object AppModule {
 
     @Provides
     fun favoritoDao(db: AppDatabase): FavoritoDao = db.favoritoDao()
+
+    @Provides
+    fun progresoDao(db: AppDatabase): ProgresoReproduccionDao = db.progresoDao()
 
     @Provides
     fun ocultacionCanalDao(db: AppDatabase): OcultacionCanalDao = db.ocultacionCanalDao()

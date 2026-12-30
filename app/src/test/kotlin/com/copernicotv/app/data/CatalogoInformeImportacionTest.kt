@@ -78,6 +78,7 @@ class CatalogoInformeImportacionTest {
                 PerfilRepositorio(db.perfilDao(), db.listaDao(), CaseFolderCompleto),
                 HistorialRepositorio(db),
                 ProgramadorSinTrabajo,
+                ProgresoRepositorio(db),
             )
     }
 
